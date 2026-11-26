@@ -43,7 +43,7 @@ const metadataItems = computed(() => {
   }
 
   if (workflow.completedAt) {
-    items.push({ key: 'completedAt', label: 'Completed', slot: 'completedAt' })
+    items.push({ key: 'completedAt', label: 'Workflow ended', slot: 'completedAt' })
   }
 
   return items

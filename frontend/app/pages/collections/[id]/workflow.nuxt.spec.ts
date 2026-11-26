@@ -119,7 +119,7 @@ describe('workflow page', () => {
     })
 
     const labels = wrapper.findAll('dt').map(label => label.text())
-    expect(labels).toContain('Completed')
+    expect(labels).toContain('Workflow ended')
     expect(wrapper.text()).toContain('COMPLETED')
     expect(wrapper.text()).toContain('took 5m')
   })
