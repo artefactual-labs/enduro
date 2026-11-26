@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -57,6 +58,27 @@ func TestSeaweedFSEventsPublishesObjectCreatedEvent(t *testing.T) {
 			Key:     "path/to/transfer.zip",
 			Source:  "seaweedfs",
 		},
+	})
+}
+
+func TestSeaweedFSMultipartUploadPublishesOnlyFinalObject(t *testing.T) {
+	pub := &fakePublisher{}
+	srv := HTTPServer(logr.Discard(), &Config{BucketsPath: "/buckets"}, pub)
+	for _, event := range []struct {
+		key    string
+		status int
+	}{
+		{".uploads/upload-id/0001_uuid.part", http.StatusNoContent},
+		{"DPJ-SIP-example.tar", http.StatusAccepted},
+	} {
+		body := fmt.Sprintf(`{"key":"/buckets/sips/%s","event_type":"create","message":{"new_entry":{"is_directory":false}}}`, event.key)
+		req := httptest.NewRequest(http.MethodPost, "/seaweedfs/events", bytes.NewBufferString(body))
+		rec := httptest.NewRecorder()
+		srv.Handler.ServeHTTP(rec, req)
+		assert.Equal(t, rec.Code, event.status)
+	}
+	assert.DeepEqual(t, pub.events, []*watcher.EnduroEvent{
+		{Version: "1", Type: watcher.EnduroEventTypeObjectCreated, Bucket: "sips", Key: "DPJ-SIP-example.tar", Source: "seaweedfs"},
 	})
 }
 
