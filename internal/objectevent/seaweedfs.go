@@ -39,6 +39,10 @@ func enduroEventFromSeaweedFS(event seaweedFSEvent, bucketsPath string) (*watche
 	if err != nil {
 		return nil, false, err
 	}
+	// SeaweedFS stages multipart uploads under .uploads/ at the bucket root.
+	if strings.HasPrefix(key, ".uploads/") {
+		return nil, false, nil
+	}
 
 	return &watcher.EnduroEvent{
 		Version: "1",

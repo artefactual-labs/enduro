@@ -505,6 +505,10 @@ to normalized Enduro object events. For example, a SeaweedFS event with key
 }
 ```
 
+SeaweedFS writes temporary multipart upload parts under `.uploads/` at the
+bucket root. Enduro ignores create events for that directory. The create event
+for the completed object triggers the transfer.
+
 ## `[pipeline]`
 
 Used to define Archivematica pipelines. For example:
