@@ -50,7 +50,7 @@ const overviewItems = computed(() => {
   }
 
   if (collection.value.status === 'done' && collection.value.completedAt) {
-    items.push({ key: 'stored', label: 'Stored', slot: 'stored' })
+    items.push({ key: 'stored', label: 'AIP stored', slot: 'stored' })
   }
 
   if (collection.value.transferId) {

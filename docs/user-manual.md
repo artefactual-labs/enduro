@@ -188,6 +188,13 @@ before Enduro started recording this information.
 If a retry reconciles an existing AIP, Enduro keeps the saved name. A full
 reprocess records the configuration for the new transfer.
 
+## Storage and workflow times
+
+On Overview, **AIP stored** shows when the AIP reached storage. The duration in
+parentheses starts when the collection began processing. On Workflow, **Workflow
+ended** measures the current workflow run from start to finish. The run can
+continue after storage while Enduro waits to delete the source.
+
 ## Collection status state machine
 
 Enduro collection statuses describe Enduro's view of the processing workflow.

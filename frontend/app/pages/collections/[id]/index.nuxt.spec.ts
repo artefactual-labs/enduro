@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended, mockComponent, mockNuxtImport } from '@nuxt/test-utils/runtime'
-import type { EnduroDetailedStoredCollection } from '~/openapi-generator'
+import { EnduroDetailedStoredCollectionStatusEnum, type EnduroDetailedStoredCollection } from '~/openapi-generator'
 
 import CollectionOverviewPage from './index.vue'
 
@@ -77,6 +77,16 @@ describe('collection overview page', () => {
     expect(labels).toContain('Created')
     expect(labels).toContain('Processing started')
     expect(labels).not.toContain('Workflow started')
+  })
+
+  it('measures time to storage from the collection start', async () => {
+    useCollectionDetailsMock.mockReturnValue(createCollectionDetailsState({
+      status: EnduroDetailedStoredCollectionStatusEnum.Done,
+      completedAt: new Date('2026-04-22T19:29:00.000Z')
+    }))
+    const wrapper = await mountSuspended(CollectionOverviewPage, { route: '/collections/77' })
+    expect(wrapper.findAll('dt').map(label => label.text())).toContain('AIP stored')
+    expect(wrapper.text()).toContain('took 42m')
   })
 
   it('explains when collection processing has not started', async () => {
