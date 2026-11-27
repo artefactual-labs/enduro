@@ -9,7 +9,6 @@ import (
 	"net/http/httptrace"
 	"net/http/pprof"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"runtime"
 	"syscall"
@@ -414,30 +413,18 @@ func main() {
 
 	// Signal handler.
 	{
-		var (
-			cancelInterrupt = make(chan struct{})
-			ch              = make(chan os.Signal, 2)
-		)
-		defer close(ch)
-
-		g.Add(
-			func() error {
-				signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
-
-				select {
-				case <-ch:
-				case <-cancelInterrupt:
-				}
-
-				logger.Info("Quitting...")
-
+		wait, interrupt := run.SignalHandler(ctx, syscall.SIGINT, syscall.SIGTERM)
+		g.Add(func() error {
+			err := wait()
+			if errors.Is(err, run.ErrSignal) {
+				logger.Info("Shutting down. Press Ctrl+C again to exit immediately.")
 				return nil
-			}, func(err error) {
-				close(cancelInterrupt)
-				cancel()
-				signal.Stop(ch)
-			},
-		)
+			}
+			return err
+		}, func(err error) {
+			interrupt(err)
+			cancel()
+		})
 	}
 
 	err = g.Run()
