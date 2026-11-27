@@ -50,13 +50,14 @@ const overviewItems = computed(() => {
   if (!collection.value) return []
 
   const items: Array<{ key: string, label: string, slot?: string, value?: string, valueClass?: string }> = [
+    { key: 'name', label: 'Name', value: collection.value.name || 'N/A' },
     { key: 'status', label: 'Status', slot: 'status' },
     { key: 'created', label: 'Created', value: formatDateTime(collection.value.createdAt) },
     { key: 'started', label: 'Processing started', value: collection.value.startedAt ? formatDateTime(collection.value.startedAt) : 'Processing has not started yet.' }
   ]
 
   if (collection.value.originalId) {
-    items.splice(1, 0, { key: 'originalId', label: 'Original ID', value: collection.value.originalId })
+    items.splice(2, 0, { key: 'originalId', label: 'Original ID', value: collection.value.originalId })
   }
 
   if (collection.value.completedAt && (collection.value.storagePhase || collection.value.status === 'done')) {

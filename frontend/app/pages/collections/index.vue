@@ -9,7 +9,8 @@ const columns: TableColumn<EnduroStoredCollection>[] = [
   },
   {
     accessorKey: 'name',
-    header: 'Name'
+    header: 'Name',
+    meta: { class: { td: 'w-1/3 min-w-28 max-w-0' } }
   },
   {
     accessorKey: 'startedAt',
@@ -284,13 +285,9 @@ export { useCollectionsListData } from '~/loaders/collections-list'
         }"
       >
         <template #name-cell="{ row }">
-          <UButton
-            :label="row.original.name || 'N/A'"
+          <CollectionNameCell
+            :name="row.original.name || 'N/A'"
             :to="`/collections/${row.original.id}`"
-            color="primary"
-            variant="link"
-            size="xs"
-            class="p-0 leading-none"
           />
         </template>
 
