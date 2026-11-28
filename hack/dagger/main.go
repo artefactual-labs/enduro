@@ -656,7 +656,7 @@ func (m *Enduro) runSmokeSuite(ctx context.Context, env *smokeEnvironment) (*dag
 		WithEnvVariable("BATCH_DIR", "/runtime/batch").
 		WithEnvVariable("RECEIPTS_DIR", "/runtime/receipts/out").
 		WithEnvVariable("ARTIFACTS_DIR", "/artifacts").
-		WithEnvVariable("EXPECTED_PROCESSING_WORKFLOWS", "3").
+		WithEnvVariable("EXPECTED_PROCESSING_WORKFLOWS", "5").
 		WithEnvVariable("VERIFY_BATCH_WORKFLOW", "true").
 		WithFile("/usr/local/bin/temporal", temporalCLI, dagger.ContainerWithFileOpts{
 			Permissions: 0o755,

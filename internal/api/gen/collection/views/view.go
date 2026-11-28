@@ -73,8 +73,10 @@ type EnduroStoredCollectionView struct {
 	CreatedAt *string
 	// Start datetime
 	StartedAt *string
-	// Completion datetime
+	// Ingest completion datetime
 	CompletedAt *string
+	// Latest recorded post-ingest phase for this workflow run
+	StoragePhase *string
 }
 
 // EnduroStoredCollectionCollectionView is a type that runs validations on a
@@ -109,8 +111,12 @@ type EnduroDetailedStoredCollectionView struct {
 	CreatedAt *string
 	// Start datetime
 	StartedAt *string
-	// Completion datetime
+	// Ingest completion datetime
 	CompletedAt *string
+	// Latest recorded post-ingest phase for this workflow run
+	StoragePhase *string
+	// Reason original source deletion failed
+	SourceCleanupError *string
 	// Datetime when the primary AIP was confirmed in storage
 	AipStoredAt *string
 	// Latest storage reconciliation status
@@ -194,6 +200,8 @@ var (
 			"created_at",
 			"started_at",
 			"completed_at",
+			"storage_phase",
+			"source_cleanup_error",
 			"aip_stored_at",
 			"reconciliation_status",
 			"reconciliation_checked_at",
@@ -232,6 +240,7 @@ var (
 			"created_at",
 			"started_at",
 			"completed_at",
+			"storage_phase",
 		},
 	}
 	// EnduroStoredCollectionCollectionMap is a map indexing the attribute names of
@@ -250,6 +259,7 @@ var (
 			"created_at",
 			"started_at",
 			"completed_at",
+			"storage_phase",
 		},
 	}
 	// EnduroCollectionWorkflowHistoryCollectionMap is a map indexing the attribute

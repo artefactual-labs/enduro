@@ -12,6 +12,7 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go"
 	"github.com/redis/go-redis/v9"
 	"gocloud.dev/blob"
 	"gocloud.dev/blob/s3blob"
@@ -228,4 +229,30 @@ func (w *s3Watcher) enduroEvent(blob string) (*BlobEvent, error) {
 
 func (w *s3Watcher) OpenBucket(ctx context.Context) (*blob.Bucket, error) {
 	return s3blob.OpenBucketV2(ctx, w.s3Client, w.bucketName, nil)
+}
+
+// ignoreMissingKey treats an already-absent S3 object as successful cleanup.
+// Go CDK checks HeadObject before deleting. A 404 from that check can mean the
+// key or the bucket is missing, so we confirm the bucket exists first.
+func (w *s3Watcher) ignoreMissingKey(ctx context.Context, deleteErr error) error {
+	var apiErr smithy.APIError
+	if !errors.As(deleteErr, &apiErr) {
+		return deleteErr
+	}
+
+	switch apiErr.ErrorCode() {
+	case "NoSuchKey":
+		return nil
+	case "NotFound":
+		var opErr *smithy.OperationError
+		if !errors.As(deleteErr, &opErr) || opErr.OperationName != "HeadObject" {
+			return deleteErr
+		}
+		if _, err := w.s3Client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(w.bucketName)}); err != nil {
+			return fmt.Errorf("error checking source bucket: %w", err)
+		}
+		return nil
+	default:
+		return deleteErr
+	}
 }

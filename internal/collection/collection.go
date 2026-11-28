@@ -20,11 +20,12 @@ type Service interface {
 	Goa() goacollection.Service
 	Create(context.Context, *Collection) error
 	CheckDuplicate(ctx context.Context, id uint) (bool, error)
-	UpdateWorkflowStatus(ctx context.Context, ID uint, name, workflowID, runID, transferID, aipID, pipelineID string, processingConfig *string, status Status, storedAt time.Time) error
+	UpdateWorkflowStatus(ctx context.Context, ID uint, name, workflowID, runID, transferID, aipID, pipelineID string, processingConfig *string, status Status, storedAt time.Time, cleanup *SourceCleanupResult) error
 	// UpdateReconciliationState replaces the stored reconciliation columns. Nil
 	// values clear the corresponding database fields.
 	UpdateReconciliationState(ctx context.Context, ID uint, aipStoredAt, checkedAt *time.Time, status, errMsg *string) error
 	SetStatus(ctx context.Context, ID uint, status Status) error
+	SetStorageProgress(ctx context.Context, id uint, runID string, storedAt time.Time, phase StoragePhase) error
 	SetStatusInProgress(ctx context.Context, ID uint, startedAt time.Time) error
 	SetOriginalID(ctx context.Context, ID uint, originalID string) error
 }
@@ -130,7 +131,7 @@ func publishEvent(ctx context.Context, events EventService, eventType string, id
 	})
 }
 
-func (svc *collectionImpl) UpdateWorkflowStatus(ctx context.Context, ID uint, name, workflowID, runID, transferID, aipID, pipelineID string, processingConfig *string, status Status, storedAt time.Time) error {
+func (svc *collectionImpl) UpdateWorkflowStatus(ctx context.Context, ID uint, name, workflowID, runID, transferID, aipID, pipelineID string, processingConfig *string, status Status, storedAt time.Time, cleanup *SourceCleanupResult) error {
 	// Ensure that storedAt is reset during retries.
 	completedAt := &storedAt
 	if status == StatusInProgress {
@@ -146,7 +147,7 @@ func (svc *collectionImpl) UpdateWorkflowStatus(ctx context.Context, ID uint, na
 		processingConfig = nil
 	}
 
-	query := `UPDATE collection SET name = (?), workflow_id = (?), run_id = (?), transfer_id = (?), aip_id = (?), pipeline_id = (?), processing_config = (?), status = (?), completed_at = (?) WHERE id = (?)`
+	query := `UPDATE collection SET name = (?), workflow_id = (?), run_id = (?), transfer_id = (?), aip_id = (?), pipeline_id = (?), processing_config = (?), status = (?), completed_at = (?)`
 	args := []any{
 		name,
 		workflowID,
@@ -157,8 +158,16 @@ func (svc *collectionImpl) UpdateWorkflowStatus(ctx context.Context, ID uint, na
 		processingConfig,
 		status,
 		completedAt,
-		ID,
 	}
+	switch {
+	case status == StatusQueued || status == StatusInProgress:
+		query += ", storage_phase = NULL, source_cleanup_error = NULL"
+	case cleanup != nil:
+		query += ", storage_phase = ?, source_cleanup_error = ?"
+		args = append(args, cleanup.Phase, formatOptionalString(cleanup.Error))
+	}
+	query += " WHERE id = (?)"
+	args = append(args, ID)
 
 	if err := svc.updateWithStatusTransition(ctx, ID, collectionStatusState{
 		WorkflowID: workflowID,
@@ -172,6 +181,16 @@ func (svc *collectionImpl) UpdateWorkflowStatus(ctx context.Context, ID uint, na
 
 	publishEvent(ctx, svc.events, EventTypeCollectionUpdated, ID)
 
+	return nil
+}
+
+// SetStorageProgress leaves the collection lifecycle and operator actions intact.
+func (svc *collectionImpl) SetStorageProgress(ctx context.Context, id uint, runID string, storedAt time.Time, phase StoragePhase) error {
+	const query = `UPDATE collection SET completed_at = ?, storage_phase = ?, source_cleanup_error = NULL WHERE id = ? AND run_id = ?`
+	if _, err := svc.updateRow(ctx, query, []any{storedAt, phase, id, runID}); err != nil {
+		return err
+	}
+	publishEvent(ctx, svc.events, EventTypeCollectionUpdated, id)
 	return nil
 }
 
@@ -277,7 +296,7 @@ func updateRowTx(ctx context.Context, tx *sqlx.Tx, query string, args []any) err
 }
 
 func (svc *collectionImpl) read(ctx context.Context, ID uint) (*Collection, error) {
-	query := "SELECT id, name, workflow_id, run_id, transfer_id, aip_id, original_id, pipeline_id, processing_config, status, CONVERT_TZ(created_at, @@session.time_zone, '+00:00') AS created_at, CONVERT_TZ(started_at, @@session.time_zone, '+00:00') AS started_at, CONVERT_TZ(completed_at, @@session.time_zone, '+00:00') AS completed_at, CONVERT_TZ(aip_stored_at, @@session.time_zone, '+00:00') AS aip_stored_at, reconciliation_status, CONVERT_TZ(reconciliation_checked_at, @@session.time_zone, '+00:00') AS reconciliation_checked_at, reconciliation_error FROM collection WHERE id = (?)"
+	query := "SELECT id, name, workflow_id, run_id, transfer_id, aip_id, original_id, pipeline_id, processing_config, status, CONVERT_TZ(created_at, @@session.time_zone, '+00:00') AS created_at, CONVERT_TZ(started_at, @@session.time_zone, '+00:00') AS started_at, CONVERT_TZ(completed_at, @@session.time_zone, '+00:00') AS completed_at, storage_phase, source_cleanup_error, CONVERT_TZ(aip_stored_at, @@session.time_zone, '+00:00') AS aip_stored_at, reconciliation_status, CONVERT_TZ(reconciliation_checked_at, @@session.time_zone, '+00:00') AS reconciliation_checked_at, reconciliation_error FROM collection WHERE id = (?)"
 	args := []any{ID}
 	c := Collection{}
 

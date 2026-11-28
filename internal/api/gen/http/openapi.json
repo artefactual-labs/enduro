@@ -810,6 +810,7 @@
             "run_id": "d1845cb6-a5ea-474a-9ab8-26f9bcd919f5",
             "started_at": "1970-01-01T00:00:01Z",
             "status": "in progress",
+            "storage_phase": "abc123",
             "transfer_id": "d1845cb6-a5ea-474a-9ab8-26f9bcd919f5",
             "workflow_id": "processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5"
           }
@@ -1138,8 +1139,10 @@
         "reconciliation_error": "abc123",
         "reconciliation_status": "partial",
         "run_id": "d1845cb6-a5ea-474a-9ab8-26f9bcd919f5",
+        "source_cleanup_error": "abc123",
         "started_at": "1970-01-01T00:00:01Z",
         "status": "in progress",
+        "storage_phase": "abc123",
         "transfer_id": "d1845cb6-a5ea-474a-9ab8-26f9bcd919f5",
         "workflow_id": "processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5"
       },
@@ -1157,7 +1160,7 @@
           "type": "string"
         },
         "completed_at": {
-          "description": "Completion datetime",
+          "description": "Ingest completion datetime",
           "example": "1970-01-01T00:00:01Z",
           "format": "date-time",
           "type": "string"
@@ -1223,6 +1226,11 @@
           "format": "uuid",
           "type": "string"
         },
+        "source_cleanup_error": {
+          "description": "Reason original source deletion failed",
+          "example": "abc123",
+          "type": "string"
+        },
         "started_at": {
           "description": "Start datetime",
           "example": "1970-01-01T00:00:01Z",
@@ -1243,6 +1251,11 @@
             "abandoned"
           ],
           "example": "in progress",
+          "type": "string"
+        },
+        "storage_phase": {
+          "description": "Latest recorded post-ingest phase for this workflow run",
+          "example": "abc123",
           "type": "string"
         },
         "transfer_id": {
@@ -1279,6 +1292,7 @@
           "run_id": "d1845cb6-a5ea-474a-9ab8-26f9bcd919f5",
           "started_at": "1970-01-01T00:00:01Z",
           "status": "in progress",
+          "storage_phase": "abc123",
           "transfer_id": "d1845cb6-a5ea-474a-9ab8-26f9bcd919f5",
           "workflow_id": "processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5"
         },
@@ -1327,6 +1341,7 @@
         "run_id": "d1845cb6-a5ea-474a-9ab8-26f9bcd919f5",
         "started_at": "1970-01-01T00:00:01Z",
         "status": "in progress",
+        "storage_phase": "abc123",
         "transfer_id": "d1845cb6-a5ea-474a-9ab8-26f9bcd919f5",
         "workflow_id": "processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5"
       },
@@ -1338,7 +1353,7 @@
           "type": "string"
         },
         "completed_at": {
-          "description": "Completion datetime",
+          "description": "Ingest completion datetime",
           "example": "1970-01-01T00:00:01Z",
           "format": "date-time",
           "type": "string"
@@ -1399,6 +1414,11 @@
           "example": "in progress",
           "type": "string"
         },
+        "storage_phase": {
+          "description": "Latest recorded post-ingest phase for this workflow run",
+          "example": "abc123",
+          "type": "string"
+        },
         "transfer_id": {
           "description": "Identifier of Archivematica tranfser",
           "example": "d1845cb6-a5ea-474a-9ab8-26f9bcd919f5",
@@ -1433,6 +1453,7 @@
           "run_id": "d1845cb6-a5ea-474a-9ab8-26f9bcd919f5",
           "started_at": "1970-01-01T00:00:01Z",
           "status": "in progress",
+          "storage_phase": "abc123",
           "transfer_id": "d1845cb6-a5ea-474a-9ab8-26f9bcd919f5",
           "workflow_id": "processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5"
         }

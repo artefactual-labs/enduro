@@ -221,7 +221,8 @@ func (w *ProcessingWorkflow) Execute(ctx temporalsdk_workflow.Context, req *coll
 		nameInfo nha.NameInfo
 
 		// Collection status. All collections start in queued status.
-		status = collection.StatusQueued
+		cleanup *collection.SourceCleanupResult
+		status  = collection.StatusQueued
 	)
 
 	// Persist collection as early as possible.
@@ -286,6 +287,7 @@ func (w *ProcessingWorkflow) Execute(ctx temporalsdk_workflow.Context, req *coll
 			SIPID:        tinfo.SIPID,
 			StoredAt:     tinfo.StoredAt,
 			Status:       status,
+			Cleanup:      cleanup,
 
 			ProcessingConfig: tinfo.SubmittedProcessingConfig,
 		}).Get(activityOpts, nil)
@@ -437,12 +439,30 @@ func (w *ProcessingWorkflow) Execute(ctx temporalsdk_workflow.Context, req *coll
 	{
 		if status == collection.StatusDone {
 			if tinfo.RetentionPeriod != nil {
+				w.recordStorageProgress(ctx, tinfo, collection.StoragePhaseAwaitingDeletion)
 				err := temporalsdk_workflow.NewTimer(ctx, *tinfo.RetentionPeriod).Get(ctx, nil)
 				if err != nil {
 					logger.Warn("Retention policy timer failed", "error", err)
+					cleanup = &collection.SourceCleanupResult{Phase: collection.StoragePhaseDeletionSkipped}
+				} else if ctx.Err() != nil {
+					// A zero-duration timer succeeds even if the workflow is already canceled.
+					cleanup = &collection.SourceCleanupResult{Phase: collection.StoragePhaseDeletionSkipped}
 				} else {
 					activityOpts := withActivityOptsForRequest(ctx)
-					_ = temporalsdk_workflow.ExecuteActivity(activityOpts, activities.DeleteOriginalActivityName, tinfo.WatcherName, tinfo.BatchDir, tinfo.Key).Get(activityOpts, nil)
+					err = temporalsdk_workflow.ExecuteActivity(activityOpts, activities.DeleteOriginalActivityName, tinfo.WatcherName, tinfo.BatchDir, tinfo.Key).Get(activityOpts, nil)
+					if err == nil {
+						cleanup = &collection.SourceCleanupResult{Phase: collection.StoragePhaseSourceDeleted}
+					} else if temporalsdk_temporal.IsCanceledError(err) || temporalsdk_temporal.IsTimeoutError(err) {
+						// The worker may have removed the source before its result was lost.
+						cleanup = &collection.SourceCleanupResult{Phase: collection.StoragePhaseDeletionUnknown}
+					} else {
+						reason := err.Error()
+						var failure *temporalsdk_temporal.ApplicationError
+						if errors.As(err, &failure) {
+							reason = failure.Message()
+						}
+						cleanup = &collection.SourceCleanupResult{Phase: collection.StoragePhaseDeletionFailed, Error: reason}
+					}
 				}
 			} else if tinfo.CompletedDir != "" {
 				activityOpts := withActivityOptsForLocalAction(ctx)
@@ -465,6 +485,17 @@ func (w *ProcessingWorkflow) Execute(ctx temporalsdk_workflow.Context, req *coll
 	)
 
 	return nil
+}
+
+func (w *ProcessingWorkflow) recordStorageProgress(ctx temporalsdk_workflow.Context, info *TransferInfo, phase collection.StoragePhase) {
+	if info.StoredAt.IsZero() {
+		return
+	}
+	ctx, _ = temporalsdk_workflow.NewDisconnectedContext(ctx)
+	ctx = withLocalActivityOpts(ctx)
+	if err := temporalsdk_workflow.ExecuteLocalActivity(ctx, setStorageProgressLocalActivity, w.colsvc, info.CollectionID, info.StoredAt, phase).Get(ctx, nil); err != nil {
+		temporalsdk_workflow.GetLogger(ctx).Error("Failed to record storage progress", "collectionID", info.CollectionID, "phase", phase, "error", err)
+	}
 }
 
 func finalCollectionStatus(status collection.Status, canceled bool) collection.Status {
@@ -512,14 +543,14 @@ func (w *ProcessingWorkflow) SessionHandler(sessCtx temporalsdk_workflow.Context
 				return err
 			}
 		} else {
+			_ = release(sessCtx)
+			w.recordStorageProgress(sessCtx, tinfo, collection.StoragePhaseStored)
 			if !w.receiptsEnabled() {
 				return nil
 			}
 
 			// A reconciliation-only retry still needs the bundle contents to
 			// deliver receipts, but it no longer needs exclusive pipeline access.
-			_ = release(sessCtx)
-
 			cleanupPreparedFiles, err := w.prepareBundle(sessCtx, tinfo, nil)
 			if err != nil {
 				return err
@@ -669,6 +700,7 @@ func (w *ProcessingWorkflow) SessionHandler(sessCtx temporalsdk_workflow.Context
 	// We can release now. Other activities will re-use the session but will not
 	// need the pipeline.
 	_ = release(sessCtx)
+	w.recordStorageProgress(sessCtx, tinfo, collection.StoragePhaseStored)
 
 	// Deliver receipts.
 	{

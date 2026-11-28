@@ -24,7 +24,7 @@ export interface EnduroStoredCollection {
      */
     aipId?: string;
     /**
-     * Completion datetime
+     * Ingest completion datetime
      */
     completedAt?: Date;
     /**
@@ -59,6 +59,10 @@ export interface EnduroStoredCollection {
      * Status of the collection
      */
     status: EnduroStoredCollectionStatusEnum;
+    /**
+     * Latest recorded post-ingest phase for this workflow run
+     */
+    storagePhase?: string;
     /**
      * Identifier of Archivematica tranfser
      */
@@ -116,6 +120,7 @@ export function EnduroStoredCollectionFromJSONTyped(json: any, ignoreDiscriminat
         'runId': json['run_id'] == null ? undefined : json['run_id'],
         'startedAt': json['started_at'] == null ? undefined : (parseDateTime(json['started_at'])),
         'status': json['status'],
+        'storagePhase': json['storage_phase'] == null ? undefined : json['storage_phase'],
         'transferId': json['transfer_id'] == null ? undefined : json['transfer_id'],
         'workflowId': json['workflow_id'] == null ? undefined : json['workflow_id'],
     };
@@ -142,6 +147,7 @@ export function EnduroStoredCollectionToJSONTyped(value?: EnduroStoredCollection
         'run_id': value['runId'],
         'started_at': value['startedAt'] == null ? value['startedAt'] : serializeDateTime(value['startedAt']),
         'status': value['status'],
+        'storage_phase': value['storagePhase'],
         'transfer_id': value['transferId'],
         'workflow_id': value['workflowId'],
     };

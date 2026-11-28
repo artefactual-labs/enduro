@@ -219,7 +219,11 @@ func (svc *serviceImpl) Delete(ctx context.Context, watcherName, key string) err
 		return fw.RemoveAll(key)
 	}
 
-	return bucket.Delete(ctx, key)
+	err = bucket.Delete(ctx, key)
+	if sw, ok := w.(*s3Watcher); ok && err != nil {
+		return sw.ignoreMissingKey(ctx, err)
+	}
+	return err
 }
 
 func (svc *serviceImpl) Dispose(ctx context.Context, watcherName, key string) error {

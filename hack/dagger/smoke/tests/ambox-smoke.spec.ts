@@ -358,7 +358,10 @@ test("batch bag preserves its original and records its processing configuration"
   });
   const pendingResponse = await request.get(`${enduroURL}/collection/${pending.id}`);
   expect(pendingResponse.ok()).toBeTruthy();
-  const { aip_id } = await pendingResponse.json();
+  const pendingDetail = await pendingResponse.json();
+  expect(pendingDetail.storage_phase).toBe("stored");
+  expect(pendingDetail.completed_at).toBeTruthy();
+  const { aip_id } = pendingDetail;
   const attempts = await hariDeliveries(request, aip_id);
   expect(attempts.map((entry) => entry.status)).toEqual([503]);
   expect(attempts[0].receipt).toMatchObject({
@@ -443,6 +446,106 @@ test("a directory dropped into a filesystem watcher produces an intact bag AIP",
     collection, transferName: name, artifactPrefix: "watched-bag-",
     extractDir: "/tmp/watched-bag-aip", expectedOriginal: original,
   });
+});
+
+test("stored batches release their slot before source deletion", async ({ page, request }) => {
+  const original = { name: "nested/source.txt", bytes: Buffer.from("retained source") };
+  async function submit(sequence: number, retention: string, denyDeletion: boolean) {
+    const identifier = `2.16.578.1.39.100.11.${sequence}.${cacheBuster}`;
+    const name = `avl-other-sip-${identifier}-20260721`;
+    const root = path.join(batchDir, `retention-${sequence}`);
+    const source = path.join(root, name);
+    await writeBag(source, [
+      original,
+      { name: "AVLXML/objekter/avlxml.xml", bytes: Buffer.from(`<avlxml><avleveringsidentifikator>${identifier}</avleveringsidentifikator></avlxml>`) },
+    ]);
+    await execFile("chown", ["-R", "65532:65532", root]);
+    if (denyDeletion) {
+      // Enduro can read and copy this directory. Only its owner can unlink entries.
+      const parent = path.join(source, "data/nested");
+      await fs.chown(parent, 0, 0);
+      await fs.chmod(parent, 0o755);
+    }
+    const response = await request.post(`${enduroURL}/batch`, { data: {
+      path: root, pipeline: "ambox", transfer_type: "unzipped bag", retention_period: retention,
+    } });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return { source, name };
+  }
+  const first = await submit(2, "2m", false);
+  async function collection(name: string) {
+    const response = await request.get(`${enduroURL}/collection`, { params: { name } });
+    expect(response.ok()).toBeTruthy();
+    return (await response.json()).items?.[0];
+  }
+  await expect.poll(async () => (await collection(first.name))?.storage_phase, {
+    timeout: 30 * 60_000, intervals: [1000],
+  }).toBe("awaiting_deletion");
+  const waiting = await collection(first.name);
+  expect(waiting.completed_at).toBeTruthy();
+  await page.goto(`${enduroURL}/collections/${waiting.id}`);
+  await expect(page.getByText("AIP stored", { exact: true })).toBeVisible();
+  await expect(page.getByText("Waiting for source cleanup to finish. The pipeline slot has been released.", { exact: true })).toBeVisible();
+
+  type WorkflowEvent = {
+    eventId: string;
+    eventTime: string;
+    timerStartedEventAttributes?: { startToFireTimeout: string };
+    timerFiredEventAttributes?: { startedEventId: string };
+    activityTaskScheduledEventAttributes?: { activityType: { name: string } };
+    activityTaskCompletedEventAttributes?: { scheduledEventId: string };
+  };
+  async function history(name: string): Promise<WorkflowEvent[]> {
+    const run = await collection(name);
+    const result = await runTemporal([
+      "workflow", "show", "--address", temporalAddress, "--namespace", "default",
+      "--workflow-id", run.workflow_id, "--run-id", run.run_id, "--output", "json",
+    ]);
+    return JSON.parse(result).events;
+  }
+  // The phase write precedes the timer command. Observe the timer itself
+  // before submitting a transfer whose acquisition must fall inside it.
+  let retentionId: string | undefined;
+  await expect.poll(async () => {
+    const events = await history(first.name);
+    retentionId = events.find(event => event.timerStartedEventAttributes?.startToFireTimeout === "120s")?.eventId;
+    return retentionId;
+  }, { timeout: 90_000, intervals: [1000] }).toBeTruthy();
+
+  const second = await submit(3, "1s", true);
+  // started_at is recorded after acquisition. The first package still has
+  // its original and an outstanding retention timer on this one-slot pipeline.
+  await expect.poll(async () => (await collection(second.name))?.started_at, {
+    timeout: 90_000, intervals: [1000],
+  }).toBeTruthy();
+  expect((await collection(first.name)).storage_phase).toBe("awaiting_deletion");
+  expect(await fs.readFile(path.join(first.source, "data", original.name))).toEqual(original.bytes);
+
+  for (const [input, phase] of [[first, "source_deleted"], [second, "deletion_failed"]] as const) {
+    const done = await waitForCollectionDone(request, input.name, { artifactPrefix: phase, logPrefix: phase });
+    const detail = await downloadAndInspectAIP(request, {
+      collection: done, transferName: input.name, artifactPrefix: phase + "-",
+      extractDir: "/tmp/" + phase, expectedOriginal: original,
+    });
+    expect(detail.storage_phase).toBe(phase);
+    if (phase === "source_deleted") {
+      await expect(fs.stat(input.source)).rejects.toMatchObject({ code: "ENOENT" });
+    } else {
+      expect(detail.source_cleanup_error).toMatch(/permission denied/i);
+      expect(await fs.readFile(path.join(input.source, "data", original.name))).toEqual(original.bytes);
+      await page.goto(`${enduroURL}/collections/${done.id}`);
+      const cleanupRow = page.locator("dt").filter({ hasText: /^Source cleanup$/ }).locator("..");
+      await expect(cleanupRow.getByRole("definition")).toContainText(/Failed · .*permission denied/i);
+    }
+  }
+  const [firstHistory, secondHistory] = await Promise.all([history(first.name), history(second.name)]);
+  const retention = firstHistory.find(event => event.eventId === retentionId)!;
+  const expired = firstHistory.find(event => event.timerFiredEventAttributes?.startedEventId === retention.eventId)!;
+  const acquire = secondHistory.find(event => event.activityTaskScheduledEventAttributes?.activityType.name === "acquire-pipeline-activity")!;
+  const acquired = secondHistory.find(event => event.activityTaskCompletedEventAttributes?.scheduledEventId === acquire.eventId)!;
+  expect(Date.parse(acquired.eventTime)).toBeGreaterThanOrEqual(Date.parse(retention.eventTime));
+  expect(Date.parse(acquired.eventTime)).toBeLessThan(Date.parse(expired.eventTime));
+
 });
 
 test("Temporal histories include the expected workflow activities", async () => {

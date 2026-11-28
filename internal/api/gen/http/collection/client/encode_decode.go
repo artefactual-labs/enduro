@@ -1154,18 +1154,19 @@ func DecodeBulkStatusResponse(decoder func(*http.Response) goahttp.Decoder, rest
 // type *EnduroStoredCollectionResponseBody.
 func unmarshalEnduroStoredCollectionResponseBodyToCollectionEnduroStoredCollection(v *EnduroStoredCollectionResponseBody) *collection.EnduroStoredCollection {
 	res := &collection.EnduroStoredCollection{
-		ID:          *v.ID,
-		Name:        v.Name,
-		Status:      *v.Status,
-		WorkflowID:  v.WorkflowID,
-		RunID:       v.RunID,
-		TransferID:  v.TransferID,
-		AipID:       v.AipID,
-		OriginalID:  v.OriginalID,
-		PipelineID:  v.PipelineID,
-		CreatedAt:   *v.CreatedAt,
-		StartedAt:   v.StartedAt,
-		CompletedAt: v.CompletedAt,
+		ID:           *v.ID,
+		Name:         v.Name,
+		Status:       *v.Status,
+		WorkflowID:   v.WorkflowID,
+		RunID:        v.RunID,
+		TransferID:   v.TransferID,
+		AipID:        v.AipID,
+		OriginalID:   v.OriginalID,
+		PipelineID:   v.PipelineID,
+		CreatedAt:    *v.CreatedAt,
+		StartedAt:    v.StartedAt,
+		CompletedAt:  v.CompletedAt,
+		StoragePhase: v.StoragePhase,
 	}
 
 	return res

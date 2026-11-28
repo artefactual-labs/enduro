@@ -301,6 +301,11 @@ export { useCollectionsListData } from '~/loaders/collections-list'
             variant="subtle"
             size="sm"
           />
+          <CollectionCleanupIndicator
+            :key="`${row.original.id}-${row.original.runId}-${row.original.storagePhase}`"
+            :collection-id="row.original.id"
+            :phase="row.original.storagePhase"
+          />
         </template>
 
         <template #startedAt-cell="{ row }">
