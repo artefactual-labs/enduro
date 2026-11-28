@@ -80,6 +80,10 @@ configuration section](./configuration-reference.md#watcher) for more details.
   choose a **Processing configuration** from that pipeline.
 - Set the depth when the transfers are not direct children of the selected batch
   path.
+- Under **Destination behavior**, choose **Completed directory** to move each
+  original or **Retention period** to delete it after a delay. Leave the
+  selected field blank to keep the originals in place. See
+  [What happens to the original] for examples.
 - Click **Submit**, review the path and processing configuration, then confirm
   the submission.
 
@@ -87,9 +91,9 @@ configuration section](./configuration-reference.md#watcher) for more details.
 
 - Return to the Collections page. You will see a set of new transfers, likely
   with a status of QUEUED or IN PROGRESS.
-- As each transfer is processed into an AIP and placed in archival storage, its
-  status will change to DONE. Congratulations! You have just used Enduro to
-  perform batch processing.
+- Open a collection’s **Overview** to see when its AIP reached storage. The
+  collection can still show **In progress** while Enduro waits to delete the
+  original.
 - NOTE: If you have your Archivematica dashboard open you will see the transfers
   appearing in the Archivematica transfer tab and then in the ingest tab. Once
   the transfers have finished processing and the AIP has been placed in archival
@@ -194,6 +198,19 @@ On Overview, **AIP stored** shows when the AIP reached storage. The duration in
 parentheses starts when the collection began processing. On Workflow, **Workflow
 ended** measures the current workflow run from start to finish. The run can
 continue after storage while Enduro waits to delete the source.
+
+### What happens to the original
+
+Suppose you submit `incoming/bag.zip` through a filesystem watcher or a batch
+import. After successful processing, the AIP is already in archival storage. The
+settings below apply to the original `bag.zip`.
+
+| Setting                          | What happens to the original                                              | What Overview shows under **Source cleanup**          |
+| -------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `retentionPeriod = "24h"`        | Enduro keeps `incoming/bag.zip` for 24 hours, then attempts to delete it. | A wait, then **Source deleted** if deletion succeeds. |
+| `retentionPeriod = "0s"`         | Enduro attempts to delete `incoming/bag.zip` immediately.                 | **Source deleted** if deletion succeeds.              |
+| Only `completedDir = "finished"` | Enduro moves the file to `finished/bag.zip`.                              | The row is hidden.                                    |
+| Both settings unset              | Enduro leaves `incoming/bag.zip` in place.                                | The row is hidden.                                    |
 
 Overview shows **Source cleanup** when Enduro has recorded a wait or an outcome.
 During retention, the original stays available and the pipeline slot is free for
@@ -434,3 +451,4 @@ Common entry points:
 
 [cleanup warning]: ./assets/collection-cleanup-failed.png
 [retention tip]: ./assets/collection-cleanup-retention.png
+[what happens to the original]: #what-happens-to-the-original

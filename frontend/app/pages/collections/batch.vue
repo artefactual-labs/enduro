@@ -352,7 +352,7 @@ export { useBatchPageData, useBatchStatusData } from '~/loaders/batch-page'
           <UFormField
             v-if="destinationMode === 'retention-period'"
             label="Retention period"
-            description="Optional. Use Go-style durations such as 30m, 24h, or 2h30m"
+            description="How long to keep the original after successful processing. Enduro then deletes it. Use 0s to delete it immediately, or leave blank to keep it."
           >
             <UInput
               v-model="retentionPeriod"
