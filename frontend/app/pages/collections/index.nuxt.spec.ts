@@ -93,6 +93,28 @@ describe('collections index page', () => {
     expect(wrapper.text()).toContain('transfer2.zip')
   })
 
+  it.each([
+    ['awaiting_deletion', 'AIP stored. Waiting to delete the source. The pipeline slot is free.'],
+    ['deletion_failed', 'AIP stored. Source deletion failed.'],
+    ['deletion_unknown', 'AIP stored. Source deletion outcome unknown. Check the source.'],
+    ['deletion_skipped', 'AIP stored. Source deletion was skipped.'],
+    ['source_deleted', null],
+    ['stored', null],
+    [undefined, null]
+  ])('limits the cleanup link to waits and warnings (phase %s)', async (storagePhase, tip) => {
+    useCollectionsBrowserMock.mockReturnValue(createCollectionsBrowserState({
+      rows: ref([{ id: 4, name: 'transfer.zip', status: 'done', storagePhase }])
+    }))
+    useDashboardUiOptionsMock.mockReturnValue(createDashboardUiOptionsState())
+    const wrapper = await mountSuspended(CollectionsPage, { route: '/collections' })
+    const link = wrapper.find('td a[aria-label*="Open collection Overview"]')
+    expect(link.exists()).toBe(Boolean(tip))
+    if (tip) {
+      expect(link.attributes('href')).toBe('/collections/4')
+      expect(link.attributes('aria-label')).toContain(tip)
+    }
+  })
+
   it('labels the collection processing start explicitly', async () => {
     useCollectionsBrowserMock.mockReturnValue(createCollectionsBrowserState())
     useDashboardUiOptionsMock.mockReturnValue(createDashboardUiOptionsState())

@@ -195,6 +195,43 @@ parentheses starts when the collection began processing. On Workflow, **Workflow
 ended** measures the current workflow run from start to finish. The run can
 continue after storage while Enduro waits to delete the source.
 
+Overview shows **Source cleanup** when Enduro has recorded a wait or an outcome.
+During retention, the original stays available and the pipeline slot is free for
+another transfer. After the wait, the row shows whether deletion succeeded,
+failed, or was skipped. A cancellation or timeout during deletion can leave the
+outcome unknown. Check the source before taking further action in that case.
+
+A collection can show **Done** and still have a cleanup error. If Overview shows
+**Failed · permission denied**, check what remains at the source and the
+worker's permissions there. The storage timestamp remains visible. To
+investigate the underlying activity, open **Workflow** and inspect
+`delete-original-activity` in the Temporal history. This history can also help
+diagnose older collections that have no recorded cleanup outcome on Overview.
+
+### Reading the cleanup icons
+
+The badge in the collections list shows the collection status. An icon beside it
+gives more detail about source cleanup. Hover over the icon or press Tab to
+focus it and read the tip. Click, tap, or press Enter on the icon to open that
+collection's **Overview**.
+
+**Clock beside In progress.** The AIP is stored. Enduro is keeping the original
+until its retention period ends. The pipeline slot is already free, so another
+transfer can start during the wait.
+
+![In progress badge with a clock. Its tip explains that the AIP is stored and the pipeline slot is free.][retention tip]
+
+**Warning triangle beside Done.** Read the tip to see whether deletion failed,
+was skipped, or has an unknown outcome. In the example below, the worker
+encountered a permission error deleting the original. Open **Overview** to
+review the storage time and cleanup details together.
+
+![Done badge with a warning triangle. Its tip reads “AIP stored. Source deletion failed: permission denied”.][cleanup warning]
+
+A badge on its own means there is no recorded cleanup warning or retention wait.
+To confirm that Enduro deleted the original, look for **Source deleted** in
+Overview. Older collections can have no recorded cleanup outcome.
+
 ## Collection status state machine
 
 Enduro collection statuses describe Enduro's view of the processing workflow.
@@ -213,7 +250,7 @@ stateDiagram-v2
     Pending --> InProgress: Retry
     Pending --> Abandoned: Abandon / decision timeout
     Pending --> Error: Decision handling failure
-    InProgress --> Done: AIP stored successfully
+    InProgress --> Done: Post-storage work finished
     InProgress --> Error: Processing failure
     InProgress --> Abandoned: Cancel
     Error --> Queued: Retry
@@ -224,7 +261,7 @@ stateDiagram-v2
 | Status | Meaning | Operator actions in the dashboard |
 | --- | --- | --- |
 | `queued` | Enduro has created the collection workflow, but the transfer has not started processing yet. It may be waiting for pipeline capacity. | Cancel is available when no Archivematica `transfer_id` has been assigned yet. Bulk Cancel also targets queued collections without a `transfer_id`. Delete is not shown while the collection is still running. |
-| `in progress` | Enduro has acquired pipeline capacity and processing is underway. At this point the transfer may have been submitted to Archivematica. | Cancel is available. This stops Enduro's workflow, but it does not guarantee that already-submitted Archivematica work is stopped. Delete is not shown while the collection is still running. |
+| `in progress` | Enduro has acquired pipeline capacity and processing is underway. A stored AIP can remain in this state during source retention, after the slot has been released. | Cancel is available. This stops Enduro's workflow, but it does not guarantee that already-submitted Archivematica work is stopped. Delete is not shown while the collection is still running. |
 | `pending` | Processing needs an operator decision before it can continue, usually after an activity failed and Enduro is waiting for retry or abandon. | Retry and Abandon are available from the pending decision controls. Bulk Retry and Bulk Abandon also target collections in this state. Delete is not shown while the collection is waiting for a decision. |
 | `done` | Processing completed successfully and the AIP was stored. | Delete is available. |
 | `error` | Processing failed and the workflow ended without a successful or operator-abandoned outcome. | Retry and Delete are available. Bulk Retry also targets collections in this state. |
@@ -394,3 +431,6 @@ Common entry points:
 [Live updates behind proxies]: ./installation.md#live-updates-behind-proxies
 [pipeline processing configuration]: ./configuration-reference.md#processingconfig
 [`unbag`]: ./configuration-reference.md#unbag-boolean
+
+[cleanup warning]: ./assets/collection-cleanup-failed.png
+[retention tip]: ./assets/collection-cleanup-retention.png

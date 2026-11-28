@@ -242,7 +242,9 @@ var Collection = Type("Collection", func() {
 	Attribute("started_at", String, "Start datetime", func() {
 		Format(FormatDateTime)
 	})
-	Attribute("completed_at", String, "Completion datetime", func() {
+	Attribute("storage_phase", String, "Latest recorded post-ingest phase for this workflow run")
+	Attribute("source_cleanup_error", String, "Reason original source deletion failed")
+	Attribute("completed_at", String, "Ingest completion datetime", func() {
 		Format(FormatDateTime)
 	})
 	Required("id", "status", "created_at")
@@ -264,6 +266,7 @@ var StoredCollection = ResultType("application/vnd.enduro.stored-collection", fu
 		Attribute("created_at")
 		Attribute("started_at")
 		Attribute("completed_at")
+		Attribute("storage_phase")
 	})
 	View("default", func() {
 		Attribute("id")
@@ -278,6 +281,7 @@ var StoredCollection = ResultType("application/vnd.enduro.stored-collection", fu
 		Attribute("created_at")
 		Attribute("started_at")
 		Attribute("completed_at")
+		Attribute("storage_phase")
 	})
 	Required("id", "status", "created_at")
 })
@@ -299,6 +303,8 @@ var DetailedStoredCollection = ResultType("application/vnd.enduro.detailed-store
 		Attribute("created_at")
 		Attribute("started_at")
 		Attribute("completed_at")
+		Attribute("storage_phase")
+		Attribute("source_cleanup_error")
 		Attribute("aip_stored_at", String, "Datetime when the primary AIP was confirmed in storage", func() {
 			Format(FormatDateTime)
 		})
@@ -324,6 +330,8 @@ var DetailedStoredCollection = ResultType("application/vnd.enduro.detailed-store
 		Attribute("created_at")
 		Attribute("started_at")
 		Attribute("completed_at")
+		Attribute("storage_phase")
+		Attribute("source_cleanup_error")
 		Attribute("aip_stored_at")
 		Attribute("reconciliation_status")
 		Attribute("reconciliation_checked_at")

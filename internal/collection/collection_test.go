@@ -214,7 +214,7 @@ func TestUpdateWorkflowStatusPersistsSubmittedTransfer(t *testing.T) {
 			storedAt := time.Date(2026, time.March, 18, 8, 0, 0, 0, time.UTC)
 
 			err := svc.UpdateWorkflowStatus(t.Context(), 42, "collection", "workflow", "run",
-				"transfer-id", "aip-id", "pipeline-id", &tt.config, StatusDone, storedAt)
+				"transfer-id", "aip-id", "pipeline-id", &tt.config, StatusDone, storedAt, nil)
 
 			assert.NilError(t, err)
 			assert.DeepEqual(t, recorder.execArgsList[0], []any{
@@ -244,10 +244,11 @@ func TestUpdateWorkflowStatusRecordsRetryRunStart(t *testing.T) {
 		"",
 		nil,
 		StatusQueued,
-		time.Time{},
+		time.Time{}, nil,
 	)
 
 	assert.NilError(t, err)
+	assert.Check(t, strings.Contains(recorder.execQueries[0], "storage_phase = NULL, source_cleanup_error = NULL"))
 	assert.DeepEqual(t, recorder.execArgsList[1], []any{
 		int64(42),
 		"workflow-42",

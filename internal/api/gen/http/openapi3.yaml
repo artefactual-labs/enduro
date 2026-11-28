@@ -273,6 +273,7 @@ paths:
                                       run_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                                       started_at: "1970-01-01T00:00:01Z"
                                       status: in progress
+                                      storage_phase: abc123
                                       transfer_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                                       workflow_id: processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                                 next_cursor: abc123
@@ -344,8 +345,10 @@ paths:
                                 reconciliation_error: abc123
                                 reconciliation_status: partial
                                 run_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
+                                source_cleanup_error: abc123
                                 started_at: "1970-01-01T00:00:01Z"
                                 status: in progress
+                                storage_phase: abc123
                                 transfer_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                                 workflow_id: processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                 "404":
@@ -738,6 +741,7 @@ paths:
                                     run_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                                     started_at: "1970-01-01T00:00:01Z"
                                     status: in progress
+                                    storage_phase: abc123
                                     transfer_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                                     workflow_id: processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                                 timestamp: "1970-01-01T00:00:01Z"
@@ -1287,7 +1291,7 @@ components:
                     format: date-time
                 completed_at:
                     type: string
-                    description: Completion datetime
+                    description: Ingest completion datetime
                     example: "1970-01-01T00:00:01Z"
                     format: date-time
                 created_at:
@@ -1340,6 +1344,10 @@ components:
                     description: Identifier of latest processing workflow run
                     example: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                     format: uuid
+                source_cleanup_error:
+                    type: string
+                    description: Reason original source deletion failed
+                    example: abc123
                 started_at:
                     type: string
                     description: Start datetime
@@ -1359,6 +1367,10 @@ components:
                         - queued
                         - pending
                         - abandoned
+                storage_phase:
+                    type: string
+                    description: Latest recorded post-ingest phase for this workflow run
+                    example: abc123
                 transfer_id:
                     type: string
                     description: Identifier of Archivematica tranfser
@@ -1383,8 +1395,10 @@ components:
                 reconciliation_error: abc123
                 reconciliation_status: partial
                 run_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
+                source_cleanup_error: abc123
                 started_at: "1970-01-01T00:00:01Z"
                 status: in progress
+                storage_phase: abc123
                 transfer_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                 workflow_id: processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
             required:
@@ -1422,6 +1436,7 @@ components:
                     run_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                     started_at: "1970-01-01T00:00:01Z"
                     status: in progress
+                    storage_phase: abc123
                     transfer_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                     workflow_id: processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                 timestamp: "1970-01-01T00:00:01Z"
@@ -1440,7 +1455,7 @@ components:
                     format: uuid
                 completed_at:
                     type: string
-                    description: Completion datetime
+                    description: Ingest completion datetime
                     example: "1970-01-01T00:00:01Z"
                     format: date-time
                 created_at:
@@ -1490,6 +1505,10 @@ components:
                         - queued
                         - pending
                         - abandoned
+                storage_phase:
+                    type: string
+                    description: Latest recorded post-ingest phase for this workflow run
+                    example: abc123
                 transfer_id:
                     type: string
                     description: Identifier of Archivematica tranfser
@@ -1511,6 +1530,7 @@ components:
                 run_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                 started_at: "1970-01-01T00:00:01Z"
                 status: in progress
+                storage_phase: abc123
                 transfer_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                 workflow_id: processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
             required:
@@ -1532,6 +1552,7 @@ components:
                   run_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                   started_at: "1970-01-01T00:00:01Z"
                   status: in progress
+                  storage_phase: abc123
                   transfer_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                   workflow_id: processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
         EnduroStoredPipeline:
@@ -1630,6 +1651,7 @@ components:
                       run_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                       started_at: "1970-01-01T00:00:01Z"
                       status: in progress
+                      storage_phase: abc123
                       transfer_id: d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                       workflow_id: processing-workflow-d1845cb6-a5ea-474a-9ab8-26f9bcd919f5
                 next_cursor: abc123

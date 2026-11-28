@@ -228,8 +228,12 @@ type EnduroDetailedStoredCollection struct {
 	CreatedAt string
 	// Start datetime
 	StartedAt *string
-	// Completion datetime
+	// Ingest completion datetime
 	CompletedAt *string
+	// Latest recorded post-ingest phase for this workflow run
+	StoragePhase *string
+	// Reason original source deletion failed
+	SourceCleanupError *string
 	// Datetime when the primary AIP was confirmed in storage
 	AipStoredAt *string
 	// Latest storage reconciliation status
@@ -276,8 +280,10 @@ type EnduroStoredCollection struct {
 	CreatedAt string
 	// Start datetime
 	StartedAt *string
-	// Completion datetime
+	// Ingest completion datetime
 	CompletedAt *string
+	// Latest recorded post-ingest phase for this workflow run
+	StoragePhase *string
 }
 
 type EnduroStoredCollectionCollection []*EnduroStoredCollection
@@ -418,15 +424,16 @@ func NewViewedEnduroCollectionStatusHistory(res *EnduroCollectionStatusHistory, 
 // service type EnduroStoredCollection.
 func newEnduroStoredCollection(vres *collectionviews.EnduroStoredCollectionView) *EnduroStoredCollection {
 	res := &EnduroStoredCollection{
-		Name:        vres.Name,
-		WorkflowID:  vres.WorkflowID,
-		RunID:       vres.RunID,
-		TransferID:  vres.TransferID,
-		AipID:       vres.AipID,
-		OriginalID:  vres.OriginalID,
-		PipelineID:  vres.PipelineID,
-		StartedAt:   vres.StartedAt,
-		CompletedAt: vres.CompletedAt,
+		Name:         vres.Name,
+		WorkflowID:   vres.WorkflowID,
+		RunID:        vres.RunID,
+		TransferID:   vres.TransferID,
+		AipID:        vres.AipID,
+		OriginalID:   vres.OriginalID,
+		PipelineID:   vres.PipelineID,
+		StartedAt:    vres.StartedAt,
+		CompletedAt:  vres.CompletedAt,
+		StoragePhase: vres.StoragePhase,
 	}
 	if vres.ID != nil {
 		res.ID = *vres.ID
@@ -447,18 +454,19 @@ func newEnduroStoredCollection(vres *collectionviews.EnduroStoredCollectionView)
 // projected type EnduroStoredCollectionView using the "default" view.
 func newEnduroStoredCollectionView(res *EnduroStoredCollection) *collectionviews.EnduroStoredCollectionView {
 	vres := &collectionviews.EnduroStoredCollectionView{
-		ID:          &res.ID,
-		Name:        res.Name,
-		Status:      &res.Status,
-		WorkflowID:  res.WorkflowID,
-		RunID:       res.RunID,
-		TransferID:  res.TransferID,
-		AipID:       res.AipID,
-		OriginalID:  res.OriginalID,
-		PipelineID:  res.PipelineID,
-		CreatedAt:   &res.CreatedAt,
-		StartedAt:   res.StartedAt,
-		CompletedAt: res.CompletedAt,
+		ID:           &res.ID,
+		Name:         res.Name,
+		Status:       &res.Status,
+		WorkflowID:   res.WorkflowID,
+		RunID:        res.RunID,
+		TransferID:   res.TransferID,
+		AipID:        res.AipID,
+		OriginalID:   res.OriginalID,
+		PipelineID:   res.PipelineID,
+		CreatedAt:    &res.CreatedAt,
+		StartedAt:    res.StartedAt,
+		CompletedAt:  res.CompletedAt,
+		StoragePhase: res.StoragePhase,
 	}
 	return vres
 }
@@ -500,6 +508,8 @@ func newEnduroDetailedStoredCollection(vres *collectionviews.EnduroDetailedStore
 		ProcessingConfig:        vres.ProcessingConfig,
 		StartedAt:               vres.StartedAt,
 		CompletedAt:             vres.CompletedAt,
+		StoragePhase:            vres.StoragePhase,
+		SourceCleanupError:      vres.SourceCleanupError,
 		AipStoredAt:             vres.AipStoredAt,
 		ReconciliationStatus:    vres.ReconciliationStatus,
 		ReconciliationCheckedAt: vres.ReconciliationCheckedAt,
@@ -538,6 +548,8 @@ func newEnduroDetailedStoredCollectionView(res *EnduroDetailedStoredCollection) 
 		CreatedAt:               &res.CreatedAt,
 		StartedAt:               res.StartedAt,
 		CompletedAt:             res.CompletedAt,
+		StoragePhase:            res.StoragePhase,
+		SourceCleanupError:      res.SourceCleanupError,
 		AipStoredAt:             res.AipStoredAt,
 		ReconciliationStatus:    res.ReconciliationStatus,
 		ReconciliationCheckedAt: res.ReconciliationCheckedAt,

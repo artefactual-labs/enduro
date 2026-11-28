@@ -431,6 +431,7 @@ func (s *ProcessingWorkflowTestSuite) TestReconciliationRetryNotFoundFallsBackTo
 		SIPID:        "new-aip-id",
 	}).Return(storedAt, nil).Once()
 	s.env.OnActivity(releasePipelineLocalActivity, mock.Anything, mock.Anything, "pipeline").Return(nil).Once()
+	s.env.OnActivity(setStorageProgressLocalActivity, mock.Anything, mock.Anything, uint(12345), storedAt, collection.StoragePhaseStored).Return(nil).Once()
 	s.env.OnActivity(activities.HidePackageActivityName, "new-transfer-id", "transfer", "pipeline", true).Return(nil).Once()
 	s.env.OnActivity(activities.HidePackageActivityName, "new-aip-id", "ingest", "pipeline", true).Return(nil).Once()
 	s.env.OnActivity(updatePackageLocalActivity, mock.Anything, mock.Anything, mock.Anything, &updatePackageLocalActivityParams{
@@ -531,6 +532,7 @@ func (s *ProcessingWorkflowTestSuite) TestReconciliationRetryCompleteDeliversRec
 			params.AIPStoredAt.Equal(finalStoredAt)
 	})).Return(nil).Once()
 	s.env.OnActivity(releasePipelineLocalActivity, mock.Anything, mock.Anything, "pipeline").Return(nil).Once()
+	s.env.OnActivity(setStorageProgressLocalActivity, mock.Anything, mock.Anything, uint(12345), finalStoredAt, collection.StoragePhaseStored).Return(nil).Once()
 	s.env.OnActivity(activities.BundleActivityName, &activities.BundleActivityParams{
 		TransferDir:        "/transfer-dir",
 		Key:                "key",
@@ -904,7 +906,29 @@ func (s *ProcessingWorkflowTestSuite) TestReconciliationRetryIndeterminateStopsW
 	s.True(temporal.NonRetryableError(s.env.GetWorkflowError()))
 }
 
+const testSourceRetention = 96 * time.Hour
+
 func (s *ProcessingWorkflowTestSuite) TestRecoveryEnabledReconcilesAfterSuccessfulIngest() {
+	s.checkStoredCollectionAfterRetention(collection.StoragePhaseSourceDeleted, testSourceRetention)
+}
+
+func (s *ProcessingWorkflowTestSuite) TestSourceDeletionFailurePreservesStoredAIP() {
+	s.checkStoredCollectionAfterRetention(collection.StoragePhaseDeletionFailed, testSourceRetention)
+}
+
+func (s *ProcessingWorkflowTestSuite) TestCancelDuringDeletionPreservesStoredAIP() {
+	s.checkStoredCollectionAfterRetention(collection.StoragePhaseDeletionUnknown, testSourceRetention)
+}
+
+func (s *ProcessingWorkflowTestSuite) TestCancelDuringRetentionSkipsDeletion() {
+	s.checkStoredCollectionAfterRetention(collection.StoragePhaseDeletionSkipped, testSourceRetention)
+}
+
+func (s *ProcessingWorkflowTestSuite) TestCancelBeforeImmediateDeletionSkipsDeletion() {
+	s.checkStoredCollectionAfterRetention(collection.StoragePhaseDeletionSkipped, 0)
+}
+
+func (s *ProcessingWorkflowTestSuite) checkStoredCollectionAfterRetention(expectedPhase collection.StoragePhase, retention time.Duration) {
 	s.hooks.Hooks["hari"]["disabled"] = true
 	s.hooks.Hooks["prod"]["disabled"] = true
 
@@ -915,7 +939,28 @@ func (s *ProcessingWorkflowTestSuite) TestRecoveryEnabledReconcilesAfterSuccessf
 	s.Require().NoError(err)
 	s.workflow = NewProcessingWorkflow(s.hooks, collectionfake.NewMockService(ctrl), pipelineRegistry, logr.Discard(), Config{})
 	registerWorkflowActivityStubs(s.env)
+	deleteSource := activities.NewDeleteOriginalActivity(nil).Execute
+	removed := make(chan error, 1)
+	finishDeletion := make(chan struct{})
+	if expectedPhase == collection.StoragePhaseDeletionUnknown {
+		s.env.RegisterActivityWithOptions(func(ctx context.Context, watcher, batch, key string) error {
+			s.env.RegisterDelayedCallback(s.env.CancelWorkflow, 0)
+			// A batch deletion already in flight can finish despite cancellation.
+			<-finishDeletion
+			err := deleteSource(ctx, watcher, batch, key)
+			removed <- err
+			return err
+		}, temporalsdk_activity.RegisterOptions{Name: activities.DeleteOriginalActivityName})
+	} else {
+		s.env.RegisterActivityWithOptions(deleteSource, temporalsdk_activity.RegisterOptions{Name: activities.DeleteOriginalActivityName})
+	}
 
+	source := fs.NewDir(s.T(), "retention", fs.WithFile("key", "original"))
+	cleanup := &collection.SourceCleanupResult{Phase: expectedPhase}
+	if expectedPhase == collection.StoragePhaseDeletionFailed {
+		cleanup.Error = os.ErrPermission.Error()
+		s.env.OnActivity(activities.DeleteOriginalActivityName, mock.Anything, "", source.Path(), "key").Return(os.ErrPermission)
+	}
 	pollStoredAt := time.Date(2026, time.March, 17, 7, 0, 0, 0, time.UTC)
 	aipStoredAt := "2026-03-17T07:00:00Z"
 	completedAt := "2026-03-17T08:00:00Z"
@@ -958,7 +1003,7 @@ func (s *ProcessingWorkflowTestSuite) TestRecoveryEnabledReconcilesAfterSuccessf
 		StripTopLevelDir:   false,
 		ExcludeHiddenFiles: false,
 		IsDir:              false,
-		BatchDir:           "/batch-dir",
+		BatchDir:           source.Path(),
 		Unbag:              false,
 	}).Return(&activities.BundleActivityResult{
 		RelPath:  "key",
@@ -1034,6 +1079,11 @@ func (s *ProcessingWorkflowTestSuite) TestRecoveryEnabledReconcilesAfterSuccessf
 			params.AIPStoredAt.Equal(pollStoredAt)
 	})).Return(nil).Once()
 	s.env.OnActivity(releasePipelineLocalActivity, mock.Anything, mock.Anything, "pipeline").Return(nil).Once()
+	s.env.OnActivity(setStorageProgressLocalActivity, mock.Anything, mock.Anything, uint(12345), finalStoredAt, collection.StoragePhaseStored).Return(nil).Once()
+	awaitingDeletion := s.env.OnActivity(setStorageProgressLocalActivity, mock.Anything, mock.Anything, uint(12345), finalStoredAt, collection.StoragePhaseAwaitingDeletion).Return(nil).Once()
+	if expectedPhase == collection.StoragePhaseDeletionSkipped && retention == 0 {
+		awaitingDeletion.Run(func(mock.Arguments) { s.env.CancelWorkflow() })
+	}
 	s.env.OnActivity(activities.HidePackageActivityName, "transfer-id", "transfer", "pipeline", false).Return(nil).Once()
 	s.env.OnActivity(activities.HidePackageActivityName, "aip-id", "ingest", "pipeline", false).Return(nil).Once()
 	s.env.OnActivity(updatePackageLocalActivity, mock.Anything, mock.Anything, mock.Anything, &updatePackageLocalActivityParams{
@@ -1044,19 +1094,43 @@ func (s *ProcessingWorkflowTestSuite) TestRecoveryEnabledReconcilesAfterSuccessf
 		SIPID:        "aip-id",
 		StoredAt:     finalStoredAt,
 		Status:       collection.StatusDone,
+		Cleanup:      cleanup,
 
 		ProcessingConfig: new("pipeline-default"),
 	}).Return(nil).Once()
 
+	started := s.env.Now()
+	if expectedPhase == collection.StoragePhaseDeletionSkipped && retention > 0 {
+		s.env.RegisterDelayedCallback(s.env.CancelWorkflow, retention/2)
+	}
 	s.env.ExecuteWorkflow(s.workflow.Execute, &collection.ProcessingWorkflowRequest{
-		CollectionID: 12345,
-		PipelineName: "pipeline",
-		Key:          "key",
-		BatchDir:     "/batch-dir",
+		CollectionID:    12345,
+		PipelineName:    "pipeline",
+		Key:             "key",
+		BatchDir:        source.Path(),
+		RetentionPeriod: &retention,
 	})
 
 	s.True(s.env.IsWorkflowCompleted())
 	s.NoError(s.env.GetWorkflowError())
+	if expectedPhase != collection.StoragePhaseDeletionSkipped {
+		s.GreaterOrEqual(s.env.Now().Sub(started), retention)
+	}
+	if expectedPhase == collection.StoragePhaseDeletionUnknown {
+		close(finishDeletion)
+		select {
+		case err := <-removed:
+			s.Require().NoError(err)
+		case <-time.After(5 * time.Second):
+			s.FailNow("batch worker did not finish deleting the source")
+		}
+	}
+	_, err = os.Stat(source.Join("key"))
+	if expectedPhase == collection.StoragePhaseDeletionSkipped || expectedPhase == collection.StoragePhaseDeletionFailed {
+		s.NoError(err)
+	} else {
+		s.ErrorIs(err, os.ErrNotExist)
+	}
 }
 
 func (s *ProcessingWorkflowTestSuite) TestRebuildsBundleWhenPublishingSourceIsMissing() {
@@ -1254,6 +1328,7 @@ func (s *ProcessingWorkflowTestSuite) TestRecoveryEnabledRetriesIndeterminateAft
 	})).Return(nil).Once()
 
 	s.env.OnActivity(releasePipelineLocalActivity, mock.Anything, mock.Anything, "pipeline").Return(nil).Once()
+	s.env.OnActivity(setStorageProgressLocalActivity, mock.Anything, mock.Anything, uint(12345), finalStoredAt, collection.StoragePhaseStored).Return(nil).Once()
 	s.env.OnActivity(activities.HidePackageActivityName, "transfer-id", "transfer", "pipeline", false).Return(nil).Once()
 	s.env.OnActivity(activities.HidePackageActivityName, "aip-id", "ingest", "pipeline", false).Return(nil).Once()
 	s.env.OnActivity(updatePackageLocalActivity, mock.Anything, mock.Anything, mock.Anything, &updatePackageLocalActivityParams{
@@ -1412,6 +1487,7 @@ func (s *ProcessingWorkflowTestSuite) TestRecoveryEnabledRetriesNotFoundAfterSuc
 			params.AIPStoredAt.Equal(pollStoredAt)
 	})).Return(nil).Once()
 	s.env.OnActivity(releasePipelineLocalActivity, mock.Anything, mock.Anything, "pipeline").Return(nil).Once()
+	s.env.OnActivity(setStorageProgressLocalActivity, mock.Anything, mock.Anything, uint(12345), finalStoredAt, collection.StoragePhaseStored).Return(nil).Once()
 	s.env.OnActivity(activities.HidePackageActivityName, "transfer-id", "transfer", "pipeline", false).Return(nil).Once()
 	s.env.OnActivity(activities.HidePackageActivityName, "aip-id", "ingest", "pipeline", false).Return(nil).Once()
 	s.env.OnActivity(updatePackageLocalActivity, mock.Anything, mock.Anything, mock.Anything, &updatePackageLocalActivityParams{
@@ -1695,6 +1771,7 @@ func (s *ProcessingWorkflowTestSuite) TestRecoveryEnabledPromotesIngestFailureWh
 			params.AIPStoredAt.Format(time.RFC3339) == "2026-03-17T07:00:00Z"
 	})).Return(nil).Once()
 	s.env.OnActivity(releasePipelineLocalActivity, mock.Anything, mock.Anything, "pipeline").Return(nil).Once()
+	s.env.OnActivity(setStorageProgressLocalActivity, mock.Anything, mock.Anything, uint(12345), finalStoredAt, collection.StoragePhaseStored).Return(nil).Once()
 	s.env.OnActivity(activities.HidePackageActivityName, "transfer-id", "transfer", "pipeline", false).Return(nil).Once()
 	s.env.OnActivity(activities.HidePackageActivityName, "aip-id", "ingest", "pipeline", false).Return(nil).Once()
 	s.env.OnActivity(updatePackageLocalActivity, mock.Anything, mock.Anything, mock.Anything, &updatePackageLocalActivityParams{
@@ -2054,7 +2131,7 @@ func TestProcessingWorkflowRejectsIncompleteBag(t *testing.T) {
 				return nil
 			})
 			colsvc.EXPECT().UpdateWorkflowStatus(gomock.Any(), uint(12345), "transfer", gomock.Any(), gomock.Any(),
-				"", "", "", nil, collection.StatusError, time.Time{},
+				"", "", "", nil, collection.StatusError, time.Time{}, nil,
 			).Return(nil)
 
 			req := &collection.ProcessingWorkflowRequest{

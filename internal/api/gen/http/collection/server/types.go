@@ -76,8 +76,12 @@ type ShowResponseBody struct {
 	CreatedAt string `form:"created_at" json:"created_at" xml:"created_at"`
 	// Start datetime
 	StartedAt *string `form:"started_at,omitempty" json:"started_at,omitempty" xml:"started_at,omitempty"`
-	// Completion datetime
+	// Ingest completion datetime
 	CompletedAt *string `form:"completed_at,omitempty" json:"completed_at,omitempty" xml:"completed_at,omitempty"`
+	// Latest recorded post-ingest phase for this workflow run
+	StoragePhase *string `form:"storage_phase,omitempty" json:"storage_phase,omitempty" xml:"storage_phase,omitempty"`
+	// Reason original source deletion failed
+	SourceCleanupError *string `form:"source_cleanup_error,omitempty" json:"source_cleanup_error,omitempty" xml:"source_cleanup_error,omitempty"`
 	// Datetime when the primary AIP was confirmed in storage
 	AipStoredAt *string `form:"aip_stored_at,omitempty" json:"aip_stored_at,omitempty" xml:"aip_stored_at,omitempty"`
 	// Latest storage reconciliation status
@@ -315,8 +319,10 @@ type EnduroStoredCollectionResponseBody struct {
 	CreatedAt string `form:"created_at" json:"created_at" xml:"created_at"`
 	// Start datetime
 	StartedAt *string `form:"started_at,omitempty" json:"started_at,omitempty" xml:"started_at,omitempty"`
-	// Completion datetime
+	// Ingest completion datetime
 	CompletedAt *string `form:"completed_at,omitempty" json:"completed_at,omitempty" xml:"completed_at,omitempty"`
+	// Latest recorded post-ingest phase for this workflow run
+	StoragePhase *string `form:"storage_phase,omitempty" json:"storage_phase,omitempty" xml:"storage_phase,omitempty"`
 }
 
 // EnduroStoredCollectionCollectionResponseBody is used to define fields on
@@ -408,6 +414,8 @@ func NewShowResponseBody(res *collectionviews.EnduroDetailedStoredCollectionView
 		CreatedAt:               *res.CreatedAt,
 		StartedAt:               res.StartedAt,
 		CompletedAt:             res.CompletedAt,
+		StoragePhase:            res.StoragePhase,
+		SourceCleanupError:      res.SourceCleanupError,
 		AipStoredAt:             res.AipStoredAt,
 		ReconciliationStatus:    res.ReconciliationStatus,
 		ReconciliationCheckedAt: res.ReconciliationCheckedAt,

@@ -43,6 +43,7 @@ type updatePackageLocalActivityParams struct {
 	ProcessingConfig *string `json:",omitempty"`
 	SIPID            string
 	StoredAt         time.Time
+	Cleanup          *collection.SourceCleanupResult `json:",omitempty"`
 	Status           collection.Status
 }
 
@@ -52,7 +53,7 @@ func updatePackageLocalActivity(ctx context.Context, logger logr.Logger, colsvc 
 	err := colsvc.UpdateWorkflowStatus(
 		ctx, params.CollectionID, params.Key, info.WorkflowExecution.ID,
 		info.WorkflowExecution.RunID, params.TransferID, params.SIPID, params.PipelineID,
-		params.ProcessingConfig, params.Status, params.StoredAt,
+		params.ProcessingConfig, params.Status, params.StoredAt, params.Cleanup,
 	)
 	if err != nil {
 		logger.Error(err, "Error updating collection")
@@ -60,6 +61,10 @@ func updatePackageLocalActivity(ctx context.Context, logger logr.Logger, colsvc 
 	}
 
 	return nil
+}
+
+func setStorageProgressLocalActivity(ctx context.Context, colsvc collection.Service, id uint, storedAt time.Time, phase collection.StoragePhase) error {
+	return colsvc.SetStorageProgress(ctx, id, temporalsdk_activity.GetInfo(ctx).WorkflowExecution.RunID, storedAt, phase)
 }
 
 type updateReconciliationLocalActivityParams struct {

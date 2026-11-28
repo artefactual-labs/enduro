@@ -7,6 +7,25 @@ import (
 	goacollection "github.com/artefactual-labs/enduro/internal/api/gen/collection"
 )
 
+// StoragePhase identifies the latest recorded post-ingest phase. Its values
+// are persisted in the collection and exposed through the API.
+type StoragePhase string
+
+const (
+	StoragePhaseStored           StoragePhase = "stored"
+	StoragePhaseAwaitingDeletion StoragePhase = "awaiting_deletion"
+	StoragePhaseSourceDeleted    StoragePhase = "source_deleted"
+	StoragePhaseDeletionFailed   StoragePhase = "deletion_failed"
+	StoragePhaseDeletionSkipped  StoragePhase = "deletion_skipped"
+	StoragePhaseDeletionUnknown  StoragePhase = "deletion_unknown"
+)
+
+// SourceCleanupResult is recorded with the final collection update.
+type SourceCleanupResult struct {
+	Phase StoragePhase
+	Error string
+}
+
 // Collection represents a collection in the collection table.
 type Collection struct {
 	ID         uint   `db:"id"`
@@ -29,6 +48,9 @@ type Collection struct {
 	// Nullable, populated as soon as processing starts.
 	StartedAt sql.NullTime `db:"started_at"`
 
+	StoragePhase       sql.NullString `db:"storage_phase"`
+	SourceCleanupError sql.NullString `db:"source_cleanup_error"`
+
 	// Nullable, populated as soon as ingest completes.
 	CompletedAt sql.NullTime `db:"completed_at"`
 
@@ -48,18 +70,19 @@ type Collection struct {
 // GoaSummary returns the API representation used by collection lists.
 func (c Collection) GoaSummary() *goacollection.EnduroStoredCollection {
 	col := goacollection.EnduroStoredCollection{
-		ID:          c.ID,
-		Name:        formatOptionalString(c.Name),
-		WorkflowID:  formatOptionalString(c.WorkflowID),
-		RunID:       formatOptionalString(c.RunID),
-		TransferID:  formatOptionalString(c.TransferID),
-		AipID:       formatOptionalString(c.AIPID),
-		OriginalID:  formatOptionalString(c.OriginalID),
-		PipelineID:  formatOptionalString(c.PipelineID),
-		Status:      c.Status.String(),
-		CreatedAt:   formatTime(c.CreatedAt),
-		StartedAt:   formatOptionalTime(c.StartedAt),
-		CompletedAt: formatOptionalTime(c.CompletedAt),
+		ID:           c.ID,
+		Name:         formatOptionalString(c.Name),
+		WorkflowID:   formatOptionalString(c.WorkflowID),
+		RunID:        formatOptionalString(c.RunID),
+		TransferID:   formatOptionalString(c.TransferID),
+		AipID:        formatOptionalString(c.AIPID),
+		OriginalID:   formatOptionalString(c.OriginalID),
+		PipelineID:   formatOptionalString(c.PipelineID),
+		Status:       c.Status.String(),
+		CreatedAt:    formatTime(c.CreatedAt),
+		StartedAt:    formatOptionalTime(c.StartedAt),
+		StoragePhase: formatOptionalNullString(c.StoragePhase),
+		CompletedAt:  formatOptionalTime(c.CompletedAt),
 	}
 
 	return &col
@@ -80,6 +103,8 @@ func (c Collection) GoaDetail() *goacollection.EnduroDetailedStoredCollection {
 		Status:                  c.Status.String(),
 		CreatedAt:               formatTime(c.CreatedAt),
 		StartedAt:               formatOptionalTime(c.StartedAt),
+		StoragePhase:            formatOptionalNullString(c.StoragePhase),
+		SourceCleanupError:      formatOptionalNullString(c.SourceCleanupError),
 		CompletedAt:             formatOptionalTime(c.CompletedAt),
 		AipStoredAt:             formatOptionalTime(c.AIPStoredAt),
 		ReconciliationStatus:    formatOptionalNullString(c.ReconciliationStatus),

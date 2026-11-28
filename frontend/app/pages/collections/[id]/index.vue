@@ -36,6 +36,16 @@ function requestDelete() {
   deleteDialogOpen.value = true
 }
 
+function sourceCleanupDescription(record: EnduroDetailedStoredCollection): string | undefined {
+  switch (record.storagePhase) {
+    case 'awaiting_deletion': return 'Waiting for source cleanup to finish. The pipeline slot has been released.'
+    case 'source_deleted': return 'Source deleted'
+    case 'deletion_skipped': return 'Deletion skipped'
+    case 'deletion_unknown': return 'Deletion outcome unknown'
+    case 'deletion_failed': return record.sourceCleanupError ? `Failed · ${record.sourceCleanupError}` : 'Failed'
+  }
+}
+
 const overviewItems = computed(() => {
   if (!collection.value) return []
 
@@ -49,8 +59,13 @@ const overviewItems = computed(() => {
     items.splice(1, 0, { key: 'originalId', label: 'Original ID', value: collection.value.originalId })
   }
 
-  if (collection.value.status === 'done' && collection.value.completedAt) {
+  if (collection.value.completedAt && (collection.value.storagePhase || collection.value.status === 'done')) {
     items.push({ key: 'stored', label: 'AIP stored', slot: 'stored' })
+  }
+
+  const cleanup = sourceCleanupDescription(collection.value)
+  if (cleanup) {
+    items.push({ key: 'cleanup', label: 'Source cleanup', value: cleanup })
   }
 
   if (collection.value.transferId) {
@@ -257,6 +272,12 @@ async function confirmDelete() {
                 :color="statusColor(collection.status)"
                 variant="subtle"
               />
+              <span
+                v-if="collection.storagePhase === 'stored' && collection.status === 'pending'"
+                class="ml-2 text-sm"
+              >
+                Awaiting operator decision
+              </span>
             </template>
 
             <template #stored>

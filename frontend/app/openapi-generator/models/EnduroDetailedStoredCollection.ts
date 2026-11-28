@@ -28,7 +28,7 @@ export interface EnduroDetailedStoredCollection {
      */
     aipStoredAt?: Date;
     /**
-     * Completion datetime
+     * Ingest completion datetime
      */
     completedAt?: Date;
     /**
@@ -72,6 +72,10 @@ export interface EnduroDetailedStoredCollection {
      */
     runId?: string;
     /**
+     * Reason original source deletion failed
+     */
+    sourceCleanupError?: string;
+    /**
      * Start datetime
      */
     startedAt?: Date;
@@ -79,6 +83,10 @@ export interface EnduroDetailedStoredCollection {
      * Status of the collection
      */
     status: EnduroDetailedStoredCollectionStatusEnum;
+    /**
+     * Latest recorded post-ingest phase for this workflow run
+     */
+    storagePhase?: string;
     /**
      * Identifier of Archivematica tranfser
      */
@@ -150,8 +158,10 @@ export function EnduroDetailedStoredCollectionFromJSONTyped(json: any, ignoreDis
         'reconciliationError': json['reconciliation_error'] == null ? undefined : json['reconciliation_error'],
         'reconciliationStatus': json['reconciliation_status'] == null ? undefined : json['reconciliation_status'],
         'runId': json['run_id'] == null ? undefined : json['run_id'],
+        'sourceCleanupError': json['source_cleanup_error'] == null ? undefined : json['source_cleanup_error'],
         'startedAt': json['started_at'] == null ? undefined : (parseDateTime(json['started_at'])),
         'status': json['status'],
+        'storagePhase': json['storage_phase'] == null ? undefined : json['storage_phase'],
         'transferId': json['transfer_id'] == null ? undefined : json['transfer_id'],
         'workflowId': json['workflow_id'] == null ? undefined : json['workflow_id'],
     };
@@ -181,8 +191,10 @@ export function EnduroDetailedStoredCollectionToJSONTyped(value?: EnduroDetailed
         'reconciliation_error': value['reconciliationError'],
         'reconciliation_status': value['reconciliationStatus'],
         'run_id': value['runId'],
+        'source_cleanup_error': value['sourceCleanupError'],
         'started_at': value['startedAt'] == null ? value['startedAt'] : serializeDateTime(value['startedAt']),
         'status': value['status'],
+        'storage_phase': value['storagePhase'],
         'transfer_id': value['transferId'],
         'workflow_id': value['workflowId'],
     };
