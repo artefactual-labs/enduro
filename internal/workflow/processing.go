@@ -435,41 +435,17 @@ func (w *ProcessingWorkflow) Execute(ctx temporalsdk_workflow.Context, req *coll
 		}
 	}
 
-	// Schedule deletion of the original in the watched data source.
-	{
-		if status == collection.StatusDone {
-			if tinfo.RetentionPeriod != nil {
-				w.recordStorageProgress(ctx, tinfo, collection.StoragePhaseAwaitingDeletion)
-				err := temporalsdk_workflow.NewTimer(ctx, *tinfo.RetentionPeriod).Get(ctx, nil)
-				if err != nil {
-					logger.Warn("Retention policy timer failed", "error", err)
-					cleanup = &collection.SourceCleanupResult{Phase: collection.StoragePhaseDeletionSkipped}
-				} else if ctx.Err() != nil {
-					// A zero-duration timer succeeds even if the workflow is already canceled.
-					cleanup = &collection.SourceCleanupResult{Phase: collection.StoragePhaseDeletionSkipped}
-				} else {
-					activityOpts := withActivityOptsForRequest(ctx)
-					err = temporalsdk_workflow.ExecuteActivity(activityOpts, activities.DeleteOriginalActivityName, tinfo.WatcherName, tinfo.BatchDir, tinfo.Key).Get(activityOpts, nil)
-					if err == nil {
-						cleanup = &collection.SourceCleanupResult{Phase: collection.StoragePhaseSourceDeleted}
-					} else if temporalsdk_temporal.IsCanceledError(err) || temporalsdk_temporal.IsTimeoutError(err) {
-						// The worker may have removed the source before its result was lost.
-						cleanup = &collection.SourceCleanupResult{Phase: collection.StoragePhaseDeletionUnknown}
-					} else {
-						reason := err.Error()
-						var failure *temporalsdk_temporal.ApplicationError
-						if errors.As(err, &failure) {
-							reason = failure.Message()
-						}
-						cleanup = &collection.SourceCleanupResult{Phase: collection.StoragePhaseDeletionFailed, Error: reason}
-					}
-				}
-			} else if tinfo.CompletedDir != "" {
-				activityOpts := withActivityOptsForLocalAction(ctx)
-				err := temporalsdk_workflow.ExecuteActivity(activityOpts, activities.DisposeOriginalActivityName, tinfo.WatcherName, tinfo.CompletedDir, tinfo.BatchDir, tinfo.Key).Get(activityOpts, nil)
-				if err != nil {
-					return err
-				}
+	// After successful processing, a retention period schedules deletion of the
+	// original (immediately for zero). Without a retention period, move the
+	// original to CompletedDir if configured, or leave it in place.
+	if status == collection.StatusDone {
+		if tinfo.RetentionPeriod != nil {
+			cleanup = w.deleteSourceAfterRetention(ctx, tinfo)
+		} else if tinfo.CompletedDir != "" {
+			activityOpts := withActivityOptsForLocalAction(ctx)
+			err := temporalsdk_workflow.ExecuteActivity(activityOpts, activities.DisposeOriginalActivityName, tinfo.WatcherName, tinfo.CompletedDir, tinfo.BatchDir, tinfo.Key).Get(activityOpts, nil)
+			if err != nil {
+				return err
 			}
 		}
 	}
@@ -485,6 +461,38 @@ func (w *ProcessingWorkflow) Execute(ctx temporalsdk_workflow.Context, req *coll
 	)
 
 	return nil
+}
+
+// deleteSourceAfterRetention waits for the configured retention period after
+// AIP storage, then attempts to remove the original source. The caller must
+// supply a non-nil RetentionPeriod. An interrupted timer skips deletion.
+// Once deletion is scheduled, a cancellation or timeout leaves its outcome
+// unknown because the worker may already have removed the source.
+func (w *ProcessingWorkflow) deleteSourceAfterRetention(ctx temporalsdk_workflow.Context, info *TransferInfo) *collection.SourceCleanupResult {
+	w.recordStorageProgress(ctx, info, collection.StoragePhaseAwaitingDeletion)
+	if err := temporalsdk_workflow.NewTimer(ctx, *info.RetentionPeriod).Get(ctx, nil); err != nil {
+		temporalsdk_workflow.GetLogger(ctx).Warn("Retention policy timer failed", "error", err)
+		return &collection.SourceCleanupResult{Phase: collection.StoragePhaseDeletionSkipped}
+	}
+	// A zero-duration timer succeeds even if the workflow is already canceled.
+	if ctx.Err() != nil {
+		return &collection.SourceCleanupResult{Phase: collection.StoragePhaseDeletionSkipped}
+	}
+
+	activityOpts := withActivityOptsForRequest(ctx)
+	err := temporalsdk_workflow.ExecuteActivity(activityOpts, activities.DeleteOriginalActivityName, info.WatcherName, info.BatchDir, info.Key).Get(activityOpts, nil)
+	if err == nil {
+		return &collection.SourceCleanupResult{Phase: collection.StoragePhaseSourceDeleted}
+	}
+	if temporalsdk_temporal.IsCanceledError(err) || temporalsdk_temporal.IsTimeoutError(err) {
+		return &collection.SourceCleanupResult{Phase: collection.StoragePhaseDeletionUnknown}
+	}
+
+	reason := err.Error()
+	if failure, ok := errors.AsType[*temporalsdk_temporal.ApplicationError](err); ok {
+		reason = failure.Message()
+	}
+	return &collection.SourceCleanupResult{Phase: collection.StoragePhaseDeletionFailed, Error: reason}
 }
 
 func (w *ProcessingWorkflow) recordStorageProgress(ctx temporalsdk_workflow.Context, info *TransferInfo, phase collection.StoragePhase) {

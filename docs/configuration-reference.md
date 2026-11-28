@@ -422,11 +422,10 @@ adapter, such as the object event webhook:
 
 #### `retentionPeriod` (String)
 
-Specifies the duration for which a transfer will be retained before removal.
-This attribute is mutually exclusive with completedDir. If undefined, the
-transfer is not removed. If set to '0s', the transfer is removed immediately.
-This option is undefined by default, meaning the transfer will not be removed
-unless specified otherwise.
+How long Enduro keeps the original object in the bucket after successful
+processing. When the period ends, Enduro attempts to delete the object. Set
+`"0s"` to delete it immediately, or leave the setting unset to keep it in the
+bucket. S3 watchers do not support `completedDir`.
 
 The string should be constructed as a sequence of decimal numbers, each with
 optional fraction and a unit suffix, such as "30m", "24h" or "2h30m".
