@@ -202,11 +202,9 @@ Regenerate after module API changes too. For image, source-revision, and
 Playwright pin updates, update the applicable locks and run the affected checks;
 regenerate the SDK only if its inputs or the module API also changed.
 
-Inspect the entire generated diff. The SDK currently rewrites logging
-replacements to older defaults: restore the compatible replacements documented
-in `hack/dagger/go.mod` before validating. Preserve its related OpenTelemetry
-and grpc-gateway constraints until upstream support changes. Recheck those
-comments and the upstream issue each time. Avoid blanket upgrades of this
+Inspect the entire generated diff. The Go SDK selects a compatible OpenTelemetry
+logging API and fork. Review those versions together and run the Go checks for
+the harness module before changing either. Avoid blanket upgrades of this
 module's transitive graph.
 
 Keep the exact Playwright package in `hack/dagger/smoke/package.json` aligned
