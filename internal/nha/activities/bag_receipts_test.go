@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	bagit "github.com/artefactual-labs/bagit-gython"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/fs"
 
@@ -107,6 +108,10 @@ func TestConversionCannotSubstituteReceiptTags(t *testing.T) {
 	}))
 	defer server.Close()
 	hari := createHariActivity(t, map[string]any{"baseurl": server.URL})
+	bags, err := bagit.NewValidator(bagit.WithTempCacheDir())
+	assert.NilError(t, err)
+	t.Cleanup(func() { assert.NilError(t, bags.Close()) })
+	bundle := workflowactivities.NewBundleActivity(nil, bags)
 	for _, tc := range []struct{ payload, content, tag, tagContent, missing string }{
 		{"DPJ/journal/avlxml.xml", journal, "metadata/identifiers.json", ids, "identifiers.json"},
 		{"metadata/identifiers.json", ids, "DPJ/journal/avlxml.xml", journal, "AVLXML file"},
@@ -120,7 +125,7 @@ func TestConversionCannotSubstituteReceiptTags(t *testing.T) {
 				fs.WithDir(filepath.Dir(tc.tag), fs.WithFile(filepath.Base(tc.tag), tc.tagContent)),
 			)
 			defer dir.Remove()
-			result, err := workflowactivities.NewBundleActivity(nil, nil).Execute(t.Context(), &workflowactivities.BundleActivityParams{
+			result, err := bundle.Execute(t.Context(), &workflowactivities.BundleActivityParams{
 				TempFile: dir.Path(), TransferDir: t.TempDir(), IsDir: true, Unbag: true,
 			})
 			assert.NilError(t, err)
