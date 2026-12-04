@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	bagit "github.com/artefactual-labs/bagit-gython"
+	bagitgython "github.com/artefactual-labs/bagit-gython"
 	"github.com/otiai10/copy"
 
-	legacybagit "github.com/artefactual-labs/enduro/internal/bagit"
+	"github.com/artefactual-labs/enduro/internal/bagit"
 	"github.com/artefactual-labs/enduro/internal/bundler"
 	"github.com/artefactual-labs/enduro/internal/temporal"
 	"github.com/artefactual-labs/enduro/internal/watcher"
@@ -46,11 +46,11 @@ import (
 // convert BagIt packages into Archivematica's standard transfer layout.
 type BundleActivity struct {
 	watchers watcher.Service
-	bags     *bagit.Validator
+	bags     *bagitgython.Validator
 }
 
 // NewBundleActivity creates a bundle activity instance.
-func NewBundleActivity(watchers watcher.Service, bags *bagit.Validator) *BundleActivity {
+func NewBundleActivity(watchers watcher.Service, bags *bagitgython.Validator) *BundleActivity {
 	return &BundleActivity{watchers: watchers, bags: bags}
 }
 
@@ -65,17 +65,17 @@ type BundleActivityParams struct {
 	IsDir               bool   // Treat TempFile as a directory transfer instead of a single file.
 	BatchDir            string // Watched batch directory containing Key when processing a batch transfer.
 	Unbag               bool   // Convert a BagIt package into an Archivematica transfer after staging.
-	CheckBagBeforeUnbag bool   // Check completeness before conversion on a new submission.
+	CheckBagBeforeUnbag bool   // Enforce RequireBag before conversion on a new submission.
 	RequireBag          bool   // The submission explicitly requires an unzipped bag.
 }
 
 // BundleActivityResult identifies the transfer location after staging.
 type BundleActivityResult struct {
-	RelPath             string                       // Path of the transfer relative to the transfer directory.
-	FullPath            string                       // Full path to the transfer in the worker running the session.
-	Layout              *legacybagit.ConvertedLayout `json:",omitempty"`
-	Unbagged            bool                         `json:",omitempty"` // The staged content was converted to a standard transfer.
-	FullPathBeforeStrip string                       // Same as FullPath but includes the top-level dir even when stripped.
+	RelPath             string                 // Path of the transfer relative to the transfer directory.
+	FullPath            string                 // Full path to the transfer in the worker running the session.
+	Layout              *bagit.ConvertedLayout `json:",omitempty"`
+	Unbagged            bool                   `json:",omitempty"` // The staged content was converted to a standard transfer.
+	FullPathBeforeStrip string                 // Same as FullPath but includes the top-level dir even when stripped.
 }
 
 // Execute stages or reuses transfer content and returns its pipeline-visible path.
@@ -160,16 +160,17 @@ func (a *BundleActivity) Execute(ctx context.Context, params *BundleActivityPara
 	}
 
 	if params.Unbag {
-		if params.CheckBagBeforeUnbag {
-			// The completeness check needs the bag layout before conversion.
-			if _, err := checkStagedBag(ctx, res.FullPath, params.RequireBag, a.bags.CheckCompletenessContext); err != nil {
-				return nil, err
-			}
-		}
-		res.Layout, err = unbag(res.FullPath)
-		res.Unbagged = res.Layout != nil
+		required := params.CheckBagBeforeUnbag && params.RequireBag
+		isBag, err := checkStagedBag(ctx, res.FullPath, required, a.bags.ValidateStrictContext)
 		if err != nil {
-			return nil, temporal.NewNonRetryableError(err)
+			return nil, err
+		}
+		if isBag {
+			res.Layout, err = unbag(res.FullPath)
+			if err != nil {
+				return nil, temporal.NewNonRetryableError(err)
+			}
+			res.Unbagged = true
 		}
 	}
 
@@ -530,33 +531,23 @@ func stripDirContainer(path string) (string, error) {
 	return filepath.Join(path, fis[0].Name()), nil
 }
 
-// unbag converts a bagged transfer into a standard Archivematica transfer.
-// The result records whether conversion took place for the submission activity.
-func unbag(path string) (*legacybagit.ConvertedLayout, error) {
+// unbag converts a validated bag into a standard Archivematica transfer
+// and records where the payload was moved.
+func unbag(path string) (*bagit.ConvertedLayout, error) {
 	root, err := os.OpenRoot(path)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
 
-	if _, err := root.Stat("bagit.txt"); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	if err := legacybagit.Complete(path); err != nil {
-		return nil, err
-	}
-	layout := &legacybagit.ConvertedLayout{}
+	layout := &bagit.ConvertedLayout{}
 	if err := convertBag(root, layout); err != nil {
 		return nil, err
 	}
 	return layout, nil
 }
 
-func convertBag(root *os.Root, layout *legacybagit.ConvertedLayout) error {
+func convertBag(root *os.Root, layout *bagit.ConvertedLayout) error {
 	// Preserve a supplied Archivematica transfer layout. Flat bags need an
 	// objects directory, with any transfer metadata alongside it.
 	isDir := func(name string) (bool, error) {

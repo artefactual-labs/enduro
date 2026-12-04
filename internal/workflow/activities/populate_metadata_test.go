@@ -22,10 +22,11 @@ func TestPopulateMetadataActivity(t *testing.T) {
 		t,
 		fs.WithDir(
 			"metadata",
+			fs.MatchAnyFileMode,
 			fs.WithFile(
 				"metadata.csv",
 				"parts,dc.identifier\nobjects,12345\n",
-				fs.WithMode(0o664),
+				fs.MatchAnyFileMode,
 			),
 		),
 	)

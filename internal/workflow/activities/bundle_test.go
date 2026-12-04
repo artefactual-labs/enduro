@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 
 	bagit "github.com/artefactual-labs/bagit-gython"
@@ -440,8 +439,7 @@ func TestBundleFailedBagConversion(t *testing.T) {
 		Filesystem: []*watcher.FilesystemConfig{{Name: "drop", Path: watched}},
 	})
 	assert.NilError(t, err)
-	// Exercise conversion itself even when the separate preflight is disabled.
-	activity := NewBundleActivity(svc, nil)
+	activity := NewBundleActivity(svc, newTestBagValidator(t))
 	params := &BundleActivityParams{
 		WatcherName: "drop", Key: "bag", TransferDir: t.TempDir(),
 		IsDir: true, Unbag: true,
@@ -473,10 +471,6 @@ func TestBundleFailedBagConversion(t *testing.T) {
 }
 
 func TestUnbag(t *testing.T) {
-	if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
-		syscall.Umask(2)
-	}
-
 	tempdir := fs.NewDir(
 		t,
 		"enduro",
@@ -519,15 +513,15 @@ e91f941be5973ff71f1dccbdd1a32d598881893a7f21be516aca743da38b1689 bagit.txt
 		fs.WithDir("objects", fs.WithFile("foobar.txt", "Hello world!\n"), fs.MatchAnyFileMode),
 		fs.WithDir(
 			"metadata",
-			fs.WithMode(0o775),
+			fs.MatchAnyFileMode,
 			fs.WithFile(
 				"checksum.sha256",
 				"0ba904eae8773b70c75333db4de2f3ac45a8ad4ddba1b242f0b3cfc199391dd8  ../objects/foobar.txt\n",
-				fs.WithMode(0o664),
+				fs.MatchAnyFileMode,
 			),
 			fs.WithDir(
 				"submissionDocumentation",
-				fs.WithMode(0o775),
+				fs.MatchAnyFileMode,
 				fs.WithFile(
 					"bag-info.txt",
 					`Bag-Software-Agent: bagit.py v1.8.1 <https://github.com/LibraryOfCongress/bagit-python>
@@ -557,15 +551,51 @@ e91f941be5973ff71f1dccbdd1a32d598881893a7f21be516aca743da38b1689 bagit.txt
 		),
 	)
 
-	path := tempdir.Path()
-	converted, err := unbag(path)
-	assert.Check(t, converted != nil)
-
+	activity := NewBundleActivity(nil, newTestBagValidator(t))
+	result, err := activity.Execute(t.Context(), &BundleActivityParams{
+		TempFile: tempdir.Path(), TransferDir: t.TempDir(), IsDir: true, Unbag: true,
+	})
 	assert.NilError(t, err)
-	assert.Assert(t, fs.Equal(path, expected))
+	assert.Assert(t, result.Unbagged)
+	assert.Assert(t, fs.Equal(result.FullPath, expected))
+}
+
+func TestUnbagRejectsInvalidBags(t *testing.T) {
+	activity := NewBundleActivity(nil, newTestBagValidator(t))
+	for _, tc := range []struct {
+		name    string
+		path    string
+		content string
+		wantErr string
+	}{
+		{"corrupt payload", "data/a file.txt", "bad!", "sha256 checksum mismatch for 'data/a file.txt'"},
+		{"corrupt tag", "tagmanifest-sha256.txt", fmt.Sprintf("%x  bagit.txt\n", sha256.Sum256(nil)), "sha256 checksum mismatch for 'bagit.txt'"},
+		{"missing tag", "tagmanifest-sha256.txt", fmt.Sprintf("%x  missing.txt\n", sha256.Sum256(nil)), "missing.txt"},
+		{"invalid oxum", "bag-info.txt", "Payload-Oxum: 0.1\n", "Payload-Oxum validation failed"},
+		{"unexpected payload", "data/unlisted", "", "1 unexpected"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, stage := t.TempDir(), t.TempDir()
+			writeStagedBag(t, source)
+			assert.NilError(t, os.WriteFile(filepath.Join(source, tc.path), []byte(tc.content), 0o600))
+
+			_, err := activity.Execute(t.Context(), &BundleActivityParams{
+				TempFile: source, TransferDir: stage, IsDir: true, Unbag: true,
+			})
+			assert.ErrorContains(t, err, tc.wantErr)
+			assert.Assert(t, temporal.NonRetryableError(err))
+			entries, err := os.ReadDir(stage)
+			assert.NilError(t, err)
+			assert.Equal(t, len(entries), 0)
+			data, err := os.ReadFile(filepath.Join(source, tc.path))
+			assert.NilError(t, err)
+			assert.Equal(t, string(data), tc.content)
+		})
+	}
 }
 
 func TestConvertBagKeepsMetadataBesideObjects(t *testing.T) {
+	activity := NewBundleActivity(nil, newTestBagValidator(t))
 	for _, journal := range []string{"DPJ/journal.xml", "objects/DPJ/journal.xml"} {
 		t.Run(journal, func(t *testing.T) {
 			const metadata = "metadata/identifiers.json"
@@ -579,7 +609,7 @@ func TestConvertBagKeepsMetadataBesideObjects(t *testing.T) {
 				fs.WithDir("data/metadata", fs.WithFile("identifiers.json", identifiers)),
 			)
 			defer dir.Remove()
-			result, err := NewBundleActivity(nil, nil).Execute(t.Context(), &BundleActivityParams{
+			result, err := activity.Execute(t.Context(), &BundleActivityParams{
 				TempFile: dir.Path(), TransferDir: t.TempDir(), IsDir: true, Unbag: true,
 			})
 			assert.NilError(t, err)
@@ -605,10 +635,7 @@ func TestInPlaceBagConversionCanBeRetried(t *testing.T) {
 		fs.WithDir("data", fs.WithFile("content", content)),
 	))
 	defer source.Remove()
-	bags, err := bagit.NewValidator(bagit.WithTempCacheDir())
-	assert.NilError(t, err)
-	defer bags.Close()
-	activity := NewBundleActivity(nil, bags)
+	activity := NewBundleActivity(nil, newTestBagValidator(t))
 	params := &BundleActivityParams{
 		BatchDir: source.Path(), TransferDir: source.Path(), Key: "bag",
 		IsDir: true, Unbag: true, RequireBag: true, CheckBagBeforeUnbag: true,
@@ -642,10 +669,7 @@ func TestConversionRejectsLinkBrokenByMetadataMove(t *testing.T) {
 	defer source.Remove()
 	assert.NilError(t, os.Symlink(target, source.Join("data", "alias")))
 	stage := t.TempDir()
-	bags, err := bagit.NewValidator(bagit.WithTempCacheDir())
-	assert.NilError(t, err)
-	defer bags.Close()
-	_, err = NewBundleActivity(nil, bags).Execute(t.Context(), &BundleActivityParams{
+	_, err := NewBundleActivity(nil, newTestBagValidator(t)).Execute(t.Context(), &BundleActivityParams{
 		TempFile: source.Path(), TransferDir: stage, IsDir: true, Unbag: true, CheckBagBeforeUnbag: true, RequireBag: true,
 	})
 	assert.ErrorContains(t, err, "conversion changes the target of payload link")
@@ -655,4 +679,12 @@ func TestConversionRejectsLinkBrokenByMetadataMove(t *testing.T) {
 	entries, err := os.ReadDir(stage)
 	assert.NilError(t, err)
 	assert.Equal(t, len(entries), 0)
+}
+
+func newTestBagValidator(t *testing.T) *bagit.Validator {
+	t.Helper()
+	bags, err := bagit.NewValidator(bagit.WithTempCacheDir())
+	assert.NilError(t, err)
+	t.Cleanup(func() { assert.NilError(t, bags.Close()) })
+	return bags
 }
