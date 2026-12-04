@@ -87,7 +87,7 @@ jobs:
       - name: Set up Docker with the containerd image store
         uses: docker/setup-docker-action@v5.7.0
         with:
-          version: v29.10.0
+          version: v29.10.1
           set-host: true
           daemon-config: '{"features":{"containerd-snapshotter":true}}'
       - name: Log in to GitHub Container Registry
@@ -122,7 +122,7 @@ jobs:
       - name: Install Dagger
         uses: dagger/dagger-for-github@v8.4.1
         with:
-          version: "1.0.0-beta.29"
+          version: "1.0.0-beta.31"
       - name: Test the built image
         shell: bash
         run: |
