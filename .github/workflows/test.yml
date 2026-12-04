@@ -147,7 +147,7 @@ jobs:
         env:
           DAGGER_NO_NAG: "1"
         with:
-          version: "1.0.0-beta.29"
+          version: "1.0.0-beta.31"
       - name: Run smoke tests
         env:
           SUITE: ${{ (github.ref != 'refs/heads/dev/containers' || (github.event_name == 'workflow_dispatch' && inputs.full-tests)) && 'smoke-tests' || 'coverage-check' }}
@@ -188,9 +188,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - name: Install Node
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install frontend dependencies
@@ -258,7 +258,7 @@ jobs:
       - name: Set up Docker with the containerd image store
         uses: docker/setup-docker-action@v5.7.0
         with:
-          version: v29.10.0
+          version: v29.10.1
           daemon-config: '{"features":{"containerd-snapshotter":true}}'
       - name: Set up Docker Buildx
         # Snapshot builds do not publish release artifacts.
@@ -267,7 +267,7 @@ jobs:
       - name: Build the archive and both container images without publishing
         uses: goreleaser/goreleaser-action@v7.3.0
         with:
-          version: "2.20.3"
+          version: "2.20.4"
           args: release --clean --snapshot --skip=before
       - name: Export the built images
         run: ./hack/containers/export.sh
