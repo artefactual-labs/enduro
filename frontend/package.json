@@ -20,23 +20,46 @@
   },
   "dependencies": {
     "@iconify-json/entypo": "^1.2.1",
-    "@iconify-json/lucide": "^1.2.158",
-    "@iconify-json/simple-icons": "^1.2.103",
-    "@nuxt/ui": "^4.13.0",
-    "@vueuse/core": "^15.0.0",
-    "nuxt": "^4.6.4",
+    "@iconify-json/lucide": "^1.2.164",
+    "@iconify-json/simple-icons": "^1.2.105",
+    "@nuxt/ui": "^4.13.1",
+    "@vueuse/core": "^15.1.0",
+    "nuxt": "^4.7.1",
     "tailwindcss": "^4.3.5",
-    "vue-router": "^5.5.1"
+    "vue-router": "^5.6.1"
   },
   "devDependencies": {
     "@nuxt/eslint": "^1.17.0",
     "@nuxt/test-utils": "^4.4.0",
-    "@vitest/coverage-v8": "^5.1.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "@vue/test-utils": "^2.6.0",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "happy-dom": "^21.0.4",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.1",
-    "vue-tsc": "^3.3.14"
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.0"
+  },
+  "//": [
+    "Remove the tar override once Nuxt's dependency tree resolves a patched tar on its own. The file tracer uses node-pre-gyp to locate native binaries. The standalone install and packaging commands still rely on the tar 7 API. Track https://github.com/mapbox/node-pre-gyp/pull/1032.",
+    "Remove the Vue Test Utils overrides once it ships the js-beautify dependency fix. Vue Test Utils bundles its HTML formatter. These rules target the standalone js-beautify CLI's dependencies. Track https://github.com/vuejs/test-utils/pull/3048.",
+    "Remove the Archiver override once Nitro resolves readdir-glob 4 through Archiver. Nitro uses Archiver to package Azure Functions. Enduro builds a static frontend. Track https://github.com/archiverjs/node-archiver/pull/872."
+  ],
+  "overrides": {
+    "@vercel/nft": {
+      "@mapbox/node-pre-gyp": {
+        "tar@7": "^8.1.2"
+      }
+    },
+    "@vue/test-utils": {
+      "js-beautify": {
+        "editorconfig@3": "^4.0.3",
+        "glob@13": "^14.0.6"
+      }
+    },
+    "nitropack": {
+      "archiver": {
+        "readdir-glob@3": "^4.0.0"
+      }
+    }
   }
 }

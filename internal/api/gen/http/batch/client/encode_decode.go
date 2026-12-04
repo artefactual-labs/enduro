@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 
 	batch "github.com/artefactual-labs/enduro/internal/api/gen/batch"
 	goahttp "goa.design/goa/v3/http"
@@ -24,6 +25,9 @@ import (
 // set to call the "batch" service "submit" endpoint
 func (c *Client) BuildSubmitRequest(ctx context.Context, v any) (*http.Request, error) {
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: SubmitBatchPath()}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+	}
 	req, err := http.NewRequest("POST", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("batch", "submit", u.String(), err)
@@ -136,6 +140,9 @@ func DecodeSubmitResponse(decoder func(*http.Response) goahttp.Decoder, restoreB
 // set to call the "batch" service "status" endpoint
 func (c *Client) BuildStatusRequest(ctx context.Context, v any) (*http.Request, error) {
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: StatusBatchPath()}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("batch", "status", u.String(), err)
@@ -200,6 +207,9 @@ func DecodeStatusResponse(decoder func(*http.Response) goahttp.Decoder, restoreB
 // set to call the "batch" service "hints" endpoint
 func (c *Client) BuildHintsRequest(ctx context.Context, v any) (*http.Request, error) {
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: HintsBatchPath()}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("batch", "hints", u.String(), err)
@@ -260,6 +270,9 @@ func DecodeHintsResponse(decoder func(*http.Response) goahttp.Decoder, restoreBo
 // set to call the "batch" service "browse" endpoint
 func (c *Client) BuildBrowseRequest(ctx context.Context, v any) (*http.Request, error) {
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: BrowseBatchPath()}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("batch", "browse", u.String(), err)

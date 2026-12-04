@@ -17,15 +17,20 @@ without requiring Node or the complete npm graph.
 1. Establish scope and baseline. Inspect existing changes, recent dependency
    commits and releases, and the current manifests. Use recent check results for
    unchanged inputs or run the relevant checks before editing to distinguish
-   existing failures from regressions.
+   existing failures from regressions. Include the [dependency security checks]
+   in the baseline.
 2. Select one update group from the sections below. Verify target versions
    against upstream metadata and read the release notes between the current and
    intended versions, including compatibility requirements and breaking changes.
    Prefer compatible updates; review major migrations and prerelease channels
-   deliberately.
-3. Update that group's coupled pins and configuration. Include transitive
-   dependencies and overrides in the review. A related component can stay pinned
-   when compatible; explain the reason.
+   deliberately. Look for new features that solve an existing problem or replace
+   a local workaround. When adoption would change an API contract, user-visible
+   behavior, or deployment requirements, explain the benefit, impact, and
+   options and ask the maintainer whether to adopt the feature. Wait for their
+   decision before proceeding with that work, and continue independent updates.
+3. Update that group's coupled pins and configuration. Review transitive
+   resolutions and [npm overrides] for the affected projects. A related
+   component can stay pinned when compatible. Explain the reason.
 4. When a generator, its inputs, or its API changes, regenerate derived files
    with the owning commands. A generator update requires regeneration even with
    unchanged inputs. Review warnings and output, and keep the pins with their
@@ -33,9 +38,10 @@ without requiring Node or the complete npm graph.
 5. Run focused checks after each group. Investigate new failures while the
    responsible changes are still easy to identify. If an upgrade cannot be
    completed, defer that upgrade and report the limitation.
-6. Once the selected pins are final, run the shared integration and packaging
-   checks for the affected behavior. Summarize completed changes, deferred
-   updates, remaining advisories, and checks that passed or were not run.
+6. Once the selected pins are final, rerun the dependency security checks and
+   run the shared integration and packaging checks for the affected behavior.
+   Summarize completed changes, deferred updates, remaining advisories, and
+   check results in the handoff.
 
 For example, start with:
 
@@ -139,18 +145,42 @@ Select the intended Nuxt release/channel **before** invoking
 `npm run upgrade:nuxt --prefix frontend`. Its configured `nuxt upgrade --dedupe`
 command installs directly and does not offer target approval. Pass an explicit
 reviewed channel when needed, or install a reviewed package version directly.
-Then use the existing interactive dependency scripts for remaining updates.
-After selecting dependencies, run `npm install --prefix frontend` to synchronize
-the lockfile before validation; `npm ci` does not update it.
+Use the interactive scripts to review candidate sets, or install the reviewed
+versions directly with npm. Run `npm install --prefix frontend` after selecting
+updates to synchronize the lockfile before validation.
 
-Review `overrides` separately and preserve their reasons unless the constraint
-has been resolved. Review Nuxt compatibility settings, experimental flags, Vue
-deduplication, and upstream workarounds with framework/router changes. Do not
-advance a compatibility date or remove a workaround without checking the
-behavior it protects. Inspect preparation changes to `frontend/.nuxtrc`.
+Review Nuxt compatibility settings, experimental flags, Vue deduplication, and
+upstream workarounds with framework/router changes. Check the behavior protected
+by each workaround or compatibility date before changing it. Inspect preparation
+changes to `frontend/.nuxtrc`.
 
-Run the [frontend checks]. Do not force audit fixes that introduce unrelated
-major migrations or framework downgrades.
+Review [npm overrides], then run the [frontend checks].
+
+#### Review npm overrides
+
+Review every override in each affected npm project, including rules unrelated to
+the packages selected for update. Use
+`npm ls <package> --all --package-lock-only` from that project to inspect the
+locked paths. Use `npm explain <package>` after installing the selected graph to
+see why a copy is installed.
+
+- Remove a rule and its note when the dependency disappears or normal resolution
+  satisfies the security or compatibility requirement. Regenerate the lockfile
+  and confirm the resulting versions and behavior.
+- Update a rule when its affected range, patched target, or dependency path
+  changes. Recheck the upstream issue and the reason recorded in the note.
+- For a new advisory, try a compatible parent update or a lockfile refresh
+  first. Use a temporary override when the project needs the fix before normal
+  resolution can select it and the replacement works for the actual caller and
+  supported Node version. Scope it to the affected dependency chain and version
+  range. For a forced major update, review the breaking changes and exercise the
+  affected call path.
+
+Keep an entry in the root `"//"` array of `package.json` for each workaround.
+Start it with “Remove the … once …” and include the reason, the relevant build,
+test, or runtime path, any known compatibility limits, and an upstream issue,
+PR, or advisory link. Regenerate the lockfile with npm after changing overrides,
+then run `npm ci`, rerun the audit, and run the relevant project checks.
 
 ### Goa, OpenAPI Generator, and mocks
 
@@ -165,7 +195,8 @@ For Goa, coordinate these resources:
 Read the [Goa release notes] and [plugin tag history] before editing pins. Check
 Go requirements, generator/runtime compatibility, DSL/schema changes,
 validation, serialization, and transport behavior. Compare plugin tags when
-separate release notes are unavailable.
+separate release notes are unavailable. Review new DSL and generator features
+against the API design and the callers that could use them.
 
 Regenerate in dependency order, even with an unchanged API design:
 
@@ -174,11 +205,11 @@ make gen-goa
 make frontend-client
 ```
 
-An **OpenAPI Generator image change alone** in `Makefile` also requires
-`make frontend-client`, even when the API specification is unchanged. This
-target applies `frontend/scripts/patch-openapi-runtime.mjs`; do not patch the
-generated runtime by hand. Use `make gen-mock` when mockgen or relevant
-interfaces change.
+`make frontend-client` uses the pinned OpenAPI Generator image in `Makefile` to
+generate the TypeScript client from `internal/api/gen/http/openapi3.json` and
+applies `frontend/scripts/patch-openapi-runtime.mjs`. Run it whenever the spec
+changes or either generator is updated. Use `make gen-mock` when mockgen or
+relevant interfaces change.
 
 Review warnings, generated Go code, schemas, client/runtime code, and metadata.
 Confirm intended request/response changes, optional fields, defaults, enums, and
@@ -202,11 +233,9 @@ Regenerate after module API changes too. For image, source-revision, and
 Playwright pin updates, update the applicable locks and run the affected checks;
 regenerate the SDK only if its inputs or the module API also changed.
 
-Inspect the entire generated diff. The SDK currently rewrites logging
-replacements to older defaults: restore the compatible replacements documented
-in `hack/dagger/go.mod` before validating. Preserve its related OpenTelemetry
-and grpc-gateway constraints until upstream support changes. Recheck those
-comments and the upstream issue each time. Avoid blanket upgrades of this
+Inspect the entire generated diff. The Go SDK selects a compatible OpenTelemetry
+logging API and fork. Review those versions together and run the Go checks for
+the harness module before changing either. Avoid blanket upgrades of this
 module's transitive graph.
 
 Keep the exact Playwright package in `hack/dagger/smoke/package.json` aligned
@@ -267,8 +296,59 @@ changes or unresolved failures require them. A full refresh normally needs all
 applicable groups below; a narrow update needs its own checks and any affected
 integrations.
 
-Refresh vulnerability checks against current advisories. Run `npm audit` in each
-affected npm project and review its dependency paths and proposed fixes.
+### Dependency security checks
+
+Run the scans before editing and after the final manifest and lockfile changes.
+For a full refresh, cover both npm projects and both Go modules. For a focused
+update, scan each affected project or module. Run each scan independently so a
+finding or scanner failure in one still leaves results for the others.
+
+#### npm audit
+
+Run these from the repository root. The lockfile provides the baseline and the
+final audit input regardless of the locally installed tree.
+
+```sh
+npm audit --prefix frontend --package-lock-only
+npm audit --prefix hack/dagger/smoke --package-lock-only
+```
+
+Include development dependencies because they run in builds, tests, and CI. Use
+`--json` when the text report is hard to follow, and compare the underlying
+advisory IDs, resolved versions, and dependency paths. A single advisory can
+appear through several parent packages. Review npm's suggested fixes against the
+parent's declared range and the actual use. Prefer a compatible lockfile or
+parent update and follow the [npm overrides] procedure when one is needed.
+Review any proposed framework downgrade or major migration and check which
+advisories it could reintroduce. See the [npm audit reference].
+
+#### Go vulnerability scans
+
+Run `govulncheck` from the directory of each Go module. Use the
+[nightly workflow] as the reference for the root scan and check the
+[effective Go toolchain] for each build the results represent.
+
+```sh
+go version
+govulncheck ./...
+(cd hack/dagger && go version && govulncheck ./...)
+```
+
+If the scanner is unavailable, use
+`go run golang.org/x/vuln/cmd/govulncheck@latest ./...` from the same module
+directory. Include `-test` before `./...` when assessing Go test dependencies.
+Use `-show verbose` for details about findings in imported packages or required
+modules. Use call traces to identify reachable vulnerable symbols. For module
+fixes, select a compatible patched version and rerun the Go checks. For
+standard-library fixes, review the Go pins used by CI, releases, or the harness
+as applicable. Use the relevant build tags and target platform when they change
+the affected code path. See the [govulncheck reference].
+
+Distinguish a scanner failure from a report with findings. In the handoff,
+identify new and pre-existing advisories, which were cleared, and any scans you
+could not complete. For each unresolved advisory, record its ID, the affected
+path or reachable code, and why the fix is deferred. Link the upstream blocker
+when one exists.
 
 ### Go checks
 
@@ -287,12 +367,6 @@ The explicit helper command covers tests excluded by `make test` and compiles
 ```sh
 (cd hack/dagger && go mod tidy -diff && go test ./...)
 ```
-
-Use the nightly govulncheck workflow as the reference for application scanning.
-Scan the Dagger module separately and identify the effective compiler for each
-build being assessed. Separate existing advisories, new findings, and documented
-upstream constraints; changing the scan toolchain alone does not establish that
-the actual build is fixed.
 
 ### Frontend checks
 
@@ -431,13 +505,19 @@ tool versions and image/source digests needed to reproduce the refresh.
 [cli]: https://github.com/temporalio/cli/releases
 [container guide]: ./containers.md
 [dependabot]: ../.github/dependabot.yml
+[dependency security checks]: #dependency-security-checks
+[effective go toolchain]: #verify-the-effective-toolchains
 [frontend checks]: #frontend-checks
 [frontend package workflow]: ../frontend/README.md#package-management
 [go checks]: #go-checks
 [go toolchain selection]: https://go.dev/doc/toolchain#select
 [goa release notes]: https://github.com/goadesign/goa/releases
+[govulncheck reference]: https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck
 [image pin maintenance]: ../hack/dagger/smoke/README.md#refresh-image-pins
 [integration checks]: #integration-and-packaging-checks
+[nightly workflow]: ../.github/workflows/nightly.yml
+[npm audit reference]: https://docs.npmjs.com/cli/commands/npm-audit/
+[npm overrides]: #review-npm-overrides
 [plugin tag history]: https://github.com/goadesign/plugins/tags
 [reference inventory]: #reference-inventory
 [renovate configuration]: ../frontend/renovate.json

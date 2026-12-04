@@ -8,7 +8,7 @@ version = "2.15.0"
 [[bins]]
 name = "goreleaser"
 url = "https://github.com/goreleaser/goreleaser"
-version = "2.20.3"
+version = "2.20.4"
 
 [[bins]]
 name = "go-mod-outdated"
@@ -23,7 +23,7 @@ version = "1.13.0"
 [[bins]]
 name = "goa"
 go_package = "goa.design/goa/v3/cmd/goa"
-version = "3.35.0"
+version = "3.37.0"
 
 [[bins]]
 name = "mockgen"
@@ -47,5 +47,5 @@ go_package = "github.com/github/gh-actions-lock/cmd/gh-actions-lock"
 
 [[bins]]
 name = "jactionlint"
-version = "2.6.0"
+version = "2.7.0"
 packslip = { project = "github.com/jdx/jactionlint" }

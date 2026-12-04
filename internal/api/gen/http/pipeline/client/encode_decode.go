@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 
 	pipeline "github.com/artefactual-labs/enduro/internal/api/gen/pipeline"
@@ -28,6 +29,9 @@ import (
 // to call the "pipeline" service "list" endpoint
 func (c *Client) BuildListRequest(ctx context.Context, v any) (*http.Request, error) {
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: ListPipelinePath()}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("pipeline", "list", u.String(), err)
@@ -128,6 +132,10 @@ func (c *Client) BuildShowRequest(ctx context.Context, v any) (*http.Request, er
 
 	rawPath := fmt.Sprintf("/pipeline/%v", url.PathEscape(fmt.Sprint(id)))
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: ShowPipelinePath(id), RawPath: rawPath}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+		u.RawPath = (&url.URL{Path: prefix}).EscapedPath() + u.RawPath
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("pipeline", "show", u.String(), err)
@@ -227,6 +235,10 @@ func (c *Client) BuildProcessingRequest(ctx context.Context, v any) (*http.Reque
 
 	rawPath := fmt.Sprintf("/pipeline/%v/processing", url.PathEscape(fmt.Sprint(id)))
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: ProcessingPipelinePath(id), RawPath: rawPath}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+		u.RawPath = (&url.URL{Path: prefix}).EscapedPath() + u.RawPath
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("pipeline", "processing", u.String(), err)

@@ -1,6 +1,6 @@
 # GoReleaser supplies the compiled binary for each target platform.
 # The embedded BagIt validator runs a Python interpreter linked against glibc.
-FROM cgr.dev/chainguard/glibc-dynamic:latest@sha256:d553920723f9c0dedef07166a6295d35b9f7173a3c37f5a7b5692b4b5f62a7b3
+FROM cgr.dev/chainguard/glibc-dynamic:latest@sha256:4f076ea9e26eb05353ab8aa0af7c43f0f6086152a52dc30b212dbdd7147565c3
 ARG TARGETPLATFORM
 COPY --chmod=0555 ${TARGETPLATFORM}/enduro /usr/local/bin/enduro
 COPY LICENSE /usr/share/licenses/enduro/LICENSE

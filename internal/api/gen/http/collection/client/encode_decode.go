@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 
 	collection "github.com/artefactual-labs/enduro/internal/api/gen/collection"
@@ -28,6 +29,9 @@ import (
 // set to call the "collection" service "monitor" endpoint
 func (c *Client) BuildMonitorRequest(ctx context.Context, v any) (*http.Request, error) {
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: MonitorCollectionPath()}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("collection", "monitor", u.String(), err)
@@ -92,6 +96,9 @@ func DecodeMonitorResponse(decoder func(*http.Response) goahttp.Decoder, restore
 // to call the "collection" service "list" endpoint
 func (c *Client) BuildListRequest(ctx context.Context, v any) (*http.Request, error) {
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: ListCollectionPath()}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("collection", "list", u.String(), err)
@@ -209,6 +216,10 @@ func (c *Client) BuildShowRequest(ctx context.Context, v any) (*http.Request, er
 
 	rawPath := fmt.Sprintf("/collection/%v", url.PathEscape(fmt.Sprint(id)))
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: ShowCollectionPath(id), RawPath: rawPath}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+		u.RawPath = (&url.URL{Path: prefix}).EscapedPath() + u.RawPath
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("collection", "show", u.String(), err)
@@ -308,6 +319,10 @@ func (c *Client) BuildDeleteRequest(ctx context.Context, v any) (*http.Request, 
 
 	rawPath := fmt.Sprintf("/collection/%v", url.PathEscape(fmt.Sprint(id)))
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: DeleteCollectionPath(id), RawPath: rawPath}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+		u.RawPath = (&url.URL{Path: prefix}).EscapedPath() + u.RawPath
+	}
 	req, err := http.NewRequest("DELETE", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("collection", "delete", u.String(), err)
@@ -388,6 +403,10 @@ func (c *Client) BuildCancelRequest(ctx context.Context, v any) (*http.Request, 
 
 	rawPath := fmt.Sprintf("/collection/%v/cancel", url.PathEscape(fmt.Sprint(id)))
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: CancelCollectionPath(id), RawPath: rawPath}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+		u.RawPath = (&url.URL{Path: prefix}).EscapedPath() + u.RawPath
+	}
 	req, err := http.NewRequest("POST", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("collection", "cancel", u.String(), err)
@@ -483,6 +502,10 @@ func (c *Client) BuildRetryRequest(ctx context.Context, v any) (*http.Request, e
 
 	rawPath := fmt.Sprintf("/collection/%v/retry", url.PathEscape(fmt.Sprint(id)))
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: RetryCollectionPath(id), RawPath: rawPath}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+		u.RawPath = (&url.URL{Path: prefix}).EscapedPath() + u.RawPath
+	}
 	req, err := http.NewRequest("POST", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("collection", "retry", u.String(), err)
@@ -591,6 +614,10 @@ func (c *Client) BuildWorkflowRequest(ctx context.Context, v any) (*http.Request
 
 	rawPath := fmt.Sprintf("/collection/%v/workflow", url.PathEscape(fmt.Sprint(id)))
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: WorkflowCollectionPath(id), RawPath: rawPath}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+		u.RawPath = (&url.URL{Path: prefix}).EscapedPath() + u.RawPath
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("collection", "workflow", u.String(), err)
@@ -686,6 +713,10 @@ func (c *Client) BuildStatusHistoryRequest(ctx context.Context, v any) (*http.Re
 
 	rawPath := fmt.Sprintf("/collection/%v/status-history", url.PathEscape(fmt.Sprint(id)))
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: StatusHistoryCollectionPath(id), RawPath: rawPath}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+		u.RawPath = (&url.URL{Path: prefix}).EscapedPath() + u.RawPath
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("collection", "status_history", u.String(), err)
@@ -785,6 +816,10 @@ func (c *Client) BuildDownloadRequest(ctx context.Context, v any) (*http.Request
 
 	rawPath := fmt.Sprintf("/collection/%v/download", url.PathEscape(fmt.Sprint(id)))
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: DownloadCollectionPath(id), RawPath: rawPath}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+		u.RawPath = (&url.URL{Path: prefix}).EscapedPath() + u.RawPath
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("collection", "download", u.String(), err)
@@ -878,6 +913,10 @@ func (c *Client) BuildDecideRequest(ctx context.Context, v any) (*http.Request, 
 
 	rawPath := fmt.Sprintf("/collection/%v/decision", url.PathEscape(fmt.Sprint(id)))
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: DecideCollectionPath(id), RawPath: rawPath}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+		u.RawPath = (&url.URL{Path: prefix}).EscapedPath() + u.RawPath
+	}
 	req, err := http.NewRequest("POST", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("collection", "decide", u.String(), err)
@@ -977,6 +1016,9 @@ func DecodeDecideResponse(decoder func(*http.Response) goahttp.Decoder, restoreB
 // to call the "collection" service "bulk" endpoint
 func (c *Client) BuildBulkRequest(ctx context.Context, v any) (*http.Request, error) {
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: BulkCollectionPath()}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+	}
 	req, err := http.NewRequest("POST", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("collection", "bulk", u.String(), err)
@@ -1089,6 +1131,9 @@ func DecodeBulkResponse(decoder func(*http.Response) goahttp.Decoder, restoreBod
 // path set to call the "collection" service "bulk_status" endpoint
 func (c *Client) BuildBulkStatusRequest(ctx context.Context, v any) (*http.Request, error) {
 	u := &url.URL{Scheme: c.scheme, Host: c.host, Path: BulkStatusCollectionPath()}
+	if prefix := path.Join("/", c.BasePath); prefix != "/" {
+		u.Path = prefix + u.Path
+	}
 	req, err := http.NewRequest("GET", u.String(), nil)
 	if err != nil {
 		return nil, goahttp.ErrInvalidURL("collection", "bulk_status", u.String(), err)
