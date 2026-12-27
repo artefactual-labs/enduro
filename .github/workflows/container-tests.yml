@@ -85,7 +85,7 @@ jobs:
           name: ${{ inputs.image-artifact }}
           path: dist/containers
       - name: Set up Docker with the containerd image store
-        uses: docker/setup-docker-action@v5.7.0
+        uses: docker/setup-docker-action@v5.8.0
         with:
           version: v29.10.1
           set-host: true
